@@ -40,7 +40,7 @@ export interface AccompagnementDesDevis {
 }
 
 /** Ce que le modèle de lecture doit donner : un devis dont chaque champ a le bon type. */
-const schemaDuDevis = z.strictObject({
+export const schemaDuDevis = z.strictObject({
   numero: z.string(),
   date: z.string(),
   validiteEnJours: z.number().int(),
@@ -52,7 +52,7 @@ const schemaDuDevis = z.strictObject({
   resteACharge: z.number().int(),
 });
 
-const estUnPdf = ({ nom, type }: PieceJointe): boolean =>
+export const estUnPdf = ({ nom, type }: PieceJointe): boolean =>
   type.toLowerCase() === 'application/pdf' || /\.pdf$/iu.test(nom);
 
 export interface DevisAAccompagner {
@@ -61,26 +61,31 @@ export interface DevisAAccompagner {
   readonly pdf: PieceJointe;
 }
 
-/**
- * Lit le devis joint à un transfert. Tout ce qui empêche une lecture certaine est un refus :
- * expéditeur hors de l'entreprise, pas ou trop de PDF, mise en page inconnue, champ illisible,
- * totaux incohérents, client sans adresse.
- */
-export async function lireLeDevisTransfere(
-  courriel: Courriel,
-  { expediteursAutorises, lecteur, modele }: AccompagnementDesDevis,
-): Promise<Result<DevisAAccompagner, RefusDuDevis>> {
-  const { adresse } = courriel.expediteur;
-  if (!expediteurAutorise(adresse, expediteursAutorises)) {
-    return err({ kind: 'expediteur-non-autorise', adresse });
-  }
-  const pdfs = courriel.piecesJointes.filter(estUnPdf);
-  const [pdf, ...autres] = pdfs;
-  if (pdf === undefined) return err({ kind: 'aucun-pdf' });
-  if (autres.length > 0)
-    return err({ kind: 'plusieurs-pdf', fichiers: pdfs.map(({ nom }) => nom) });
-  const fichier = pdf.nom;
+/** Ce qu'il faut pour lire un devis PDF : le lecteur de texte et le modèle de la mise en page. */
+export type LectureDesDevis = Pick<AccompagnementDesDevis, 'lecteur' | 'modele'>;
 
+export type RefusDuDevisJoint = Extract<
+  RefusDuDevis,
+  {
+    kind:
+      | 'pdf-illisible'
+      | 'mise-en-page-inconnue'
+      | 'champs-illisibles'
+      | 'totaux-incoherents'
+      | 'client-sans-adresse';
+  }
+>;
+
+/**
+ * Lit un devis PDF selon le modèle de sa mise en page. Tout ce qui empêche une lecture certaine
+ * est un refus : mise en page inconnue, champ illisible, totaux incohérents, client sans adresse.
+ * Sert à l'accompagnement (devis transféré) comme aux relances (devis envoyé).
+ */
+export async function lireLeDevisJoint(
+  pdf: PieceJointe,
+  { lecteur, modele }: LectureDesDevis,
+): Promise<Result<DevisAAccompagner, RefusDuDevisJoint>> {
+  const fichier = pdf.nom;
   let lecture;
   try {
     lecture = lirePdfParZones(await lecteur.lire({ nom: fichier, octets: pdf.contenu }), modele);
@@ -114,7 +119,7 @@ export async function lireLeDevisTransfere(
   }
   if (!totauxCoherents(devis.data)) return err({ kind: 'totaux-incoherents', fichier });
 
-  // Le destinataire vient du devis, jamais du modèle de langage ni du courriel transféré.
+  // Le destinataire vient du devis, jamais du modèle de langage ni du courriel.
   const client = creerCorrespondant({
     nom: devis.data.client,
     adresse: devis.data.courrielDuClient,
@@ -123,6 +128,26 @@ export async function lireLeDevisTransfere(
     return err({ kind: 'client-sans-adresse', fichier });
   }
   return ok({ devis: devis.data, client: client.value, pdf });
+}
+
+/**
+ * Lit le devis joint à un transfert : l'expéditeur doit être de l'entreprise, et le transfert ne
+ * porter qu'un PDF, lu ensuite par `lireLeDevisJoint`.
+ */
+export async function lireLeDevisTransfere(
+  courriel: Courriel,
+  accompagnement: AccompagnementDesDevis,
+): Promise<Result<DevisAAccompagner, RefusDuDevis>> {
+  const { adresse } = courriel.expediteur;
+  if (!expediteurAutorise(adresse, accompagnement.expediteursAutorises)) {
+    return err({ kind: 'expediteur-non-autorise', adresse });
+  }
+  const pdfs = courriel.piecesJointes.filter(estUnPdf);
+  const [pdf, ...autres] = pdfs;
+  if (pdf === undefined) return err({ kind: 'aucun-pdf' });
+  if (autres.length > 0)
+    return err({ kind: 'plusieurs-pdf', fichiers: pdfs.map(({ nom }) => nom) });
+  return lireLeDevisJoint(pdf, accompagnement);
 }
 
 export interface DependancesDeLAccompagnement {
