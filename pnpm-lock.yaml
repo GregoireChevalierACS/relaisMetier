@@ -59,6 +59,15 @@ importers:
       '@anthropic-ai/sdk':
         specifier: 1.10.0
         version: 1.10.0(zod@4.6.7)
+      '@findandfill/adapters-fichiers':
+        specifier: workspace:*
+        version: link:../../vendor/FindAndFill/packages/adapters-fichiers
+      '@findandfill/application':
+        specifier: workspace:*
+        version: link:../../vendor/FindAndFill/packages/application
+      '@findandfill/domain':
+        specifier: workspace:*
+        version: link:../../vendor/FindAndFill/packages/domain
       '@hono/node-server':
         specifier: 2.1.11
         version: 2.1.11(hono@4.13.19)
@@ -93,12 +102,21 @@ importers:
       '@relaismetier/jeu-synthetique':
         specifier: workspace:*
         version: link:../../packages/jeu-synthetique
+      '@types/mailparser':
+        specifier: 3.9.0
+        version: 3.9.0
       '@types/node':
         specifier: 24.19.2
         version: 24.19.2
       '@types/pg':
         specifier: 8.23.1
         version: 8.23.1
+      imapflow:
+        specifier: 2.12.2
+        version: 2.12.2
+      mailparser:
+        specifier: 3.15.0
+        version: 3.15.0
       tsdown:
         specifier: 0.23.7
         version: 0.23.7(tsx@4.23.15)(typescript@6.0.3)
@@ -111,6 +129,12 @@ importers:
 
   packages/application:
     dependencies:
+      '@findandfill/application':
+        specifier: workspace:*
+        version: link:../../vendor/FindAndFill/packages/application
+      '@findandfill/domain':
+        specifier: workspace:*
+        version: link:../../vendor/FindAndFill/packages/domain
       '@mailhelper/application':
         specifier: workspace:*
         version: link:../../vendor/mailHelper/packages/application
@@ -197,6 +221,9 @@ importers:
       jszip:
         specifier: ^3.10.2
         version: 3.10.2
+      pdfjs-dist:
+        specifier: ^6.5.438
+        version: 6.5.438
     devDependencies:
       '@findandfill/jeu-synthetique':
         specifier: workspace:*
@@ -204,6 +231,12 @@ importers:
       '@types/node':
         specifier: ^24.19.2
         version: 24.19.2
+      '@types/pdfkit':
+        specifier: ^0.17.7
+        version: 0.17.7
+      pdfkit:
+        specifier: ^0.21.0
+        version: 0.21.0
 
   vendor/FindAndFill/packages/application:
     dependencies:

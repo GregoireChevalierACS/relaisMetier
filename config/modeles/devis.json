@@ -1,0 +1,61 @@
+{
+  "tolerance": 3,
+  "ancres": [
+    { "id": "telephone", "texte": "Tél.", "position": { "page": 1, "x": 50, "y": 81.9 } },
+    { "id": "titre", "texte": "DEVIS", "position": { "page": 1, "x": 50, "y": 144.9 } },
+    { "id": "numero", "texte": "N°", "position": { "page": 1, "x": 50, "y": 172.2 } },
+    { "id": "date", "texte": "Date", "position": { "page": 1, "x": 50, "y": 187.2 } },
+    { "id": "validite", "texte": "Validité", "position": { "page": 1, "x": 50, "y": 202.2 } },
+    { "id": "objet", "texte": "Objet", "position": { "page": 1, "x": 50, "y": 227.2 } },
+    { "id": "designation", "texte": "Désignation", "position": { "page": 1, "x": 50, "y": 262.2 } },
+    {
+      "id": "totalHt",
+      "texte": "Total HT",
+      "position": { "page": 1, "x": 412.9, "y": 420 },
+      "tolerance": 150
+    },
+    {
+      "id": "totalTtc",
+      "texte": "Total TTC",
+      "position": { "page": 1, "x": 407.3, "y": 456 },
+      "tolerance": 150
+    },
+    {
+      "id": "resteACharge",
+      "texte": "Reste à charge",
+      "position": { "page": 1, "x": 382.2, "y": 510 },
+      "tolerance": 200
+    }
+  ],
+  "champs": {
+    "numero": { "zone": { "nature": "apres-ancre", "ancre": "numero" }, "type": "texte" },
+    "date": { "zone": { "nature": "apres-ancre", "ancre": "date" }, "type": "date" },
+    "validiteEnJours": {
+      "zone": { "nature": "apres-ancre", "ancre": "validite" },
+      "type": "entier"
+    },
+    "objet": { "zone": { "nature": "apres-ancre", "ancre": "objet" }, "type": "texte" },
+    "client": {
+      "zone": {
+        "nature": "rectangle",
+        "rectangle": { "page": 1, "x": 300, "y": 40, "largeur": 250, "hauteur": 55 },
+        "ligne": 0
+      },
+      "type": "texte"
+    },
+    "courrielDuClient": {
+      "zone": {
+        "nature": "rectangle",
+        "rectangle": { "page": 1, "x": 300, "y": 40, "largeur": 250, "hauteur": 55 },
+        "ligne": -1
+      },
+      "type": "texte"
+    },
+    "totalHt": { "zone": { "nature": "apres-ancre", "ancre": "totalHt" }, "type": "montant" },
+    "totalTtc": { "zone": { "nature": "apres-ancre", "ancre": "totalTtc" }, "type": "montant" },
+    "resteACharge": {
+      "zone": { "nature": "apres-ancre", "ancre": "resteACharge" },
+      "type": "montant"
+    }
+  }
+}

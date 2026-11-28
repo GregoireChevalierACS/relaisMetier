@@ -16,6 +16,14 @@ export interface ConfigurationDeBoite {
     readonly utilisateur: string;
     readonly motDePasse: string;
   };
+  /**
+   * Présent pour l'adresse dédiée aux devis : chaque devis PDF qu'on y transfère donne un
+   * brouillon au client, déposé dans la boîte `brouillonsDans`.
+   */
+  readonly accompagnement: {
+    readonly brouillonsDans: string;
+    readonly expediteursAutorises: readonly string[];
+  } | null;
 }
 
 export const FICHIER_DES_BOITES_PAR_DEFAUT = 'config/boites.json';
@@ -40,6 +48,15 @@ const schemaDeBoite = z.strictObject({
     securise: z.boolean({ error: 'doit valoir true ou false' }),
     utilisateur: z.string().min(1, { error: 'est obligatoire' }),
   }),
+  accompagnement: z
+    .strictObject({
+      brouillonsDans: z.string().min(1, { error: 'est obligatoire' }),
+      expediteursAutorises: z
+        .array(z.email({ error: 'adresse invalide' }))
+        .min(1, { error: 'doit nommer au moins une adresse' }),
+    })
+    .nullable()
+    .default(null),
 });
 
 const schemaDesBoites = z
@@ -47,6 +64,19 @@ const schemaDesBoites = z
   .min(1, { error: 'doit décrire au moins une boîte' })
   .refine((boites) => new Set(boites.map(({ id }) => id)).size === boites.length, {
     error: 'contient deux boîtes avec le même identifiant',
+  })
+  .superRefine((boites, contexte) => {
+    // Les brouillons d'accompagnement partent d'une autre boîte décrite, sans accompagnement.
+    const ordinaires = new Set(boites.filter((b) => b.accompagnement === null).map(({ id }) => id));
+    for (const [index, { accompagnement }] of boites.entries()) {
+      if (accompagnement !== null && !ordinaires.has(accompagnement.brouillonsDans)) {
+        contexte.addIssue({
+          code: 'custom',
+          path: [index, 'accompagnement', 'brouillonsDans'],
+          message: 'doit nommer une autre boîte décrite, sans accompagnement',
+        });
+      }
+    }
   });
 
 const invalide = (problemes: readonly string[]): ConfigurationInvalide =>

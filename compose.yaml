@@ -105,12 +105,15 @@ services:
       # Tri et rédaction par Claude : facultatifs, désactivés sans clé (voir .env.example).
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       FICHIER_DES_REPONSES_FREQUENTES: /config/reponses-frequentes.md
+      # Lecture des devis transférés à l'adresse dédiée (FindAndFill), voir config/boites.json.
+      FICHIER_DU_MODELE_DE_DEVIS: /config/modeles/devis.json
       # Destinataire des alertes quand un workflow échoue (envoyées par n8n, via le SMTP de n8n-init).
       ADRESSE_DE_L_ADMINISTRATEUR: ${ADRESSE_DE_L_ADMINISTRATEUR:-admin@atelier-thermique.test}
       EXPEDITEUR_DES_ALERTES: ${EXPEDITEUR_DES_ALERTES:-alertes@atelier-thermique.test}
       BOITE_DEVIS_MOT_DE_PASSE: ${BOITE_DEVIS_MOT_DE_PASSE:?à définir dans .env (pnpm env:creer)}
       BOITE_ACCUEIL_MOT_DE_PASSE: ${BOITE_ACCUEIL_MOT_DE_PASSE:?à définir dans .env (pnpm env:creer)}
       BOITE_COMMANDES_MOT_DE_PASSE: ${BOITE_COMMANDES_MOT_DE_PASSE:?à définir dans .env (pnpm env:creer)}
+      BOITE_ENVOI_DEVIS_MOT_DE_PASSE: ${BOITE_ENVOI_DEVIS_MOT_DE_PASSE:?à définir dans .env (pnpm env:creer)}
     # Boîtes relevées (sans secret, versionnées) : les mots de passe viennent de .env.
     volumes:
       - ./config:/config:ro
