@@ -16,3 +16,11 @@ export {
   LONGUEUR_MAXIMALE_D_UNE_CAUSE,
   type PanneDeWorkflow,
 } from './Alerte.js';
+export {
+  expediteurAutorise,
+  messageDuRefus,
+  objetDuBrouillon,
+  totauxCoherents,
+  type DevisLu,
+  type RefusDuDevis,
+} from './Accompagnement.js';
