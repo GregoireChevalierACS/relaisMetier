@@ -2,7 +2,8 @@
 // n8n, puis vérifie, à travers n8n et le service :
 // - « Vérifier le service » : GET /sante avec le secret partagé ;
 // - chaque boîte configurée est joignable en IMAP ;
-// - « Relever les boîtes » : un relevé par boîte, rejoué sans effet (idempotence) ;
+// - « Relever les boîtes » : un relevé par boîte, rejoué sans effet (idempotence), puis le tri et
+//   les relances de chaque boîte ;
 // - « Alerter l'administrateur » : un courriel par cause, pas de second dans l'heure.
 //
 // Usage : pnpm smoke [--arreter]
@@ -120,6 +121,20 @@ if (tris.length !== boites.corps.length || tris.some(({ desactive }) => desactiv
 }
 console.log(
   `✔ Le workflow appelle le tri après chaque relevé : désactivé sans clé d'API (${String(tris.length)} boîtes).`,
+);
+
+// Puis les relances : actives pour la boîte d'où partent les devis, désactivées ailleurs, et sans
+// échec. Les devis du jeu sont datés de 2027 : à l'heure réelle, aucun n'est encore relançable.
+const relances = premiereExecution('POST /boites/:id/relancer');
+if (
+  relances.length !== boites.corps.length ||
+  relances.every(({ desactive }) => desactive === true) ||
+  relances.some(({ echecs }) => echecs !== 0)
+) {
+  echouer(`les relances auraient dû être appelées pour chaque boîte : ${JSON.stringify(relances)}`);
+}
+console.log(
+  `✔ Le workflow appelle les relances après chaque tri : ${String(relances.filter(({ desactive }) => !desactive).length)} boîte(s) d'où partent les devis.`,
 );
 
 // Workflow d'erreur : une alerte par cause et par heure. Le lancement manuel injecte un échec
