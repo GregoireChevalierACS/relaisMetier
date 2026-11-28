@@ -11,7 +11,8 @@ import type { Devis } from './modele.js';
 const HEURE_D_ENVOI_UTC = 9;
 
 /** Base64 en lignes de 76 caractères (RFC 2045, 6.8). */
-const enBase64 = (contenu: Buffer): string[] => contenu.toString('base64').match(/.{1,76}/g) ?? [];
+export const enBase64 = (contenu: Buffer): string[] =>
+  contenu.toString('base64').match(/.{1,76}/g) ?? [];
 
 export const messageIdDEnvoi = (graine: number, numero: string): string =>
   `<jeu-${String(graine)}-envoi-${numero}@jeu.relaismetier.test>`;

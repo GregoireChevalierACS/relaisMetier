@@ -9,6 +9,7 @@ import { instantDEnvoi, messageIdDEnvoi, versEmlDEnvoi } from './envoyes.js';
 import { exporterLesContrats, exporterLesDevisSignes, ONGLETS } from './excel.js';
 import { genererLeModele, type ContratDEntretien, type Devis, type DevisSigne } from './modele.js';
 import { genererLeDevisPdf } from './pdf.js';
+import { messageIdDeTransfert, versEmlDeTransfert } from './transferts.js';
 
 export const GRAINE_PAR_DEFAUT = 42;
 
@@ -20,6 +21,7 @@ export const CHEMINS = {
   devis: (numero: string): string => `devis/${numero}.pdf`,
   variante: (numero: string): string => `devis/variantes/${numero}--mise-en-page-modifiee.pdf`,
   envoi: (numero: string): string => `envoyes/devis/${numero}.eml`,
+  transfert: (fichier: string): string => `transferts/${fichier.replace(/.pdf$/, '')}.eml`,
   devisSignes: 'exports/devis-signes.xlsx',
   contrats: 'exports/contrats-entretien.xlsx',
 } as const;
@@ -43,6 +45,28 @@ export interface EnvoiAttendu {
   readonly envoyeLe: string;
 }
 
+/**
+ * Un devis transféré à envoi-devis@, PDF joint, et ce qu'il doit donner : un brouillon dans la
+ * boîte devis@, adressé au client du devis avec le PDF joint, ou le refus de la mise en page.
+ */
+export interface TransfertAttendu {
+  readonly fichier: string;
+  readonly boite: 'envoi-devis';
+  readonly messageId: string;
+  readonly devis: string;
+  /** Nom du PDF joint au transfert. */
+  readonly pieceJointe: string;
+  readonly attendu:
+    | {
+        readonly brouillon: {
+          readonly boite: 'devis';
+          readonly a: string;
+          readonly pieceJointe: string;
+        };
+      }
+    | { readonly refus: 'mise-en-page-inconnue' };
+}
+
 /** Un devis PDF et ce que sa lecture doit donner : ses champs, ou un refus de la mise en page. */
 export type DevisAttendu =
   | { readonly fichier: string; readonly miseEnPage: 'reference'; readonly attendu: Devis }
@@ -61,6 +85,7 @@ export interface Manifeste {
   readonly boites: typeof BOITES;
   readonly courriels: readonly CourrielAttendu[];
   readonly envoyes: readonly EnvoiAttendu[];
+  readonly transferts: readonly TransfertAttendu[];
   readonly devis: readonly DevisAttendu[];
   readonly exports: {
     readonly devisSignes: {
@@ -102,18 +127,34 @@ export async function genererLeJeu(graine: number): Promise<Jeu> {
     chemin: CHEMINS.courriel(courriel.boite, courriel.numero),
     contenu: versEml(graine, courriel),
   }));
+  const transferts: TransfertAttendu[] = [];
+  const transferer = (devis: Devis, pdf: Buffer, attendu: TransfertAttendu['attendu']) => {
+    const pieceJointe = 'refus' in attendu ? `${devis.numero}-v2.pdf` : `${devis.numero}.pdf`;
+    const chemin = CHEMINS.transfert(pieceJointe);
+    fichiers.push({ chemin, contenu: versEmlDeTransfert(graine, devis, pdf, pieceJointe) });
+    transferts.push({
+      fichier: chemin,
+      boite: 'envoi-devis',
+      messageId: messageIdDeTransfert(graine, pieceJointe),
+      devis: devis.numero,
+      pieceJointe,
+      attendu,
+    });
+  };
   for (const devis of modele.devis) {
     const pdf = await genererLeDevisPdf(devis, 'reference');
     fichiers.push(
       { chemin: CHEMINS.devis(devis.numero), contenu: pdf },
       { chemin: CHEMINS.envoi(devis.numero), contenu: versEmlDEnvoi(graine, devis, pdf) },
     );
+    transferer(devis, pdf, {
+      brouillon: { boite: 'devis', a: devis.client.courriel, pieceJointe: `${devis.numero}.pdf` },
+    });
   }
   for (const devis of devisEnVariante) {
-    fichiers.push({
-      chemin: CHEMINS.variante(devis.numero),
-      contenu: await genererLeDevisPdf(devis, 'variante'),
-    });
+    const pdf = await genererLeDevisPdf(devis, 'variante');
+    fichiers.push({ chemin: CHEMINS.variante(devis.numero), contenu: pdf });
+    transferer(devis, pdf, { refus: 'mise-en-page-inconnue' });
   }
   fichiers.push(
     { chemin: CHEMINS.devisSignes, contenu: await exporterLesDevisSignes(modele) },
@@ -140,6 +181,7 @@ export async function genererLeJeu(graine: number): Promise<Jeu> {
       destinataire: devis.client.courriel,
       envoyeLe: new Date(instantDEnvoi(devis)).toISOString(),
     })),
+    transferts,
     devis: [
       ...modele.devis.map((devis): DevisAttendu => ({
         fichier: CHEMINS.devis(devis.numero),
