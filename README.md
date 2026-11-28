@@ -37,7 +37,7 @@ pnpm smoke              # démarre la pile, importe les workflows, exécute « V
 | ----------- | ------------------------------------------------------------------------------ | ------------------------ |
 | `n8n`       | Planifie, déclenche, réessaie, alerte                                          | `127.0.0.1:5678`         |
 | `n8n-init`  | Enregistre l'identifiant du service dans n8n à chaque démarrage, puis s'arrête | —                        |
-| `service`   | Règles métier, accès aux boîtes (`/sante`, `/boites`, `/boites/:id/connexion`) | aucun (réseau interne)   |
+| `service`   | Règles métier, accès aux boîtes (`/sante`, `/boites`, `/boites/:id/…`)         | aucun (réseau interne)   |
 | `postgres`  | Une base `n8n`, une base `relais`, chacune avec son rôle                       | aucun                    |
 | `greenmail` | Serveur SMTP et IMAP de test                                                   | `127.0.0.1:3025`, `3143` |
 
@@ -66,6 +66,10 @@ Sans clé, le service relève les boîtes mais ne trie pas : `POST /boites/:id/t
 ### Envoi des devis
 
 Pour envoyer un devis, transférez son PDF à `envoi-devis@` : un brouillon adressé au client, rédigé par Claude à partir des champs du devis, PDF joint, apparaît dans la boîte `devis@`. Seules les adresses `expediteursAutorises` de [config/boites.json](config/boites.json) sont acceptées, un seul PDF par transfert. Le devis est lu selon le modèle [config/modeles/devis.json](config/modeles/devis.json) ; s'il ne correspond pas (mise en page modifiée, PDF scanné, champ illisible), aucun brouillon n'est préparé, et la cause figure dans le compte rendu du tri, dans n8n ([ADR 0007](docs/adr/0007-accompagnement-des-devis.md)). Comme le tri, l'accompagnement demande une clé d'API.
+
+### Relances des devis
+
+Chaque devis PDF joint à un message du dossier « Envoyés » de `devis@` (`"relances": true` dans [config/boites.json](config/boites.json)) ouvre une séquence : sans réponse du client, un brouillon de relance est déposé dans `devis@` à J+3, J+10 puis J+21. Le premier message reçu de l'adresse du client après l'envoi arrête tout. Une relance qui tombe un week-end, un jour férié ou pendant une fermeture déclarée dans [config/calendrier.json](config/calendrier.json) part le premier jour ouvré suivant ([ADR 0008](docs/adr/0008-sequence-de-relance.md)). Les relances sont écrites d'avance, sans Claude : elles ne demandent pas de clé d'API.
 
 ### Alertes
 
@@ -124,9 +128,10 @@ docker compose --profile tests up -d postgres-tests
 
 ## Problèmes courants
 
-| Symptôme                                                                                          | Solution                                                                                                                                                               |
-| ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `additional privileges requested: pass "--allow=fs.read=…"` à `docker compose build` sous Windows | La lettre du lecteur du dossier courant est en minuscule (`c:\…`, cas de VS Code). Lancer la commande depuis `C:\…`, ou passer par `pnpm smoke`, qui corrige la casse. |
-| `vendor/mailHelper` ou `vendor/FindAndFill` vide                                                  | Le dépôt a été cloné sans `--recurse-submodules` : `git submodule update --init`.                                                                                      |
-| `à définir dans .env` au démarrage de Compose                                                     | `pnpm env:creer`.                                                                                                                                                      |
-| Le workflow « Vérifier le service » reçoit 401                                                    | `.env` a changé depuis le dernier démarrage : `docker compose up -d` relance `n8n-init`, qui met l'identifiant à jour.                                                 |
+| Symptôme                                                                                          | Solution                                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `additional privileges requested: pass "--allow=fs.read=…"` à `docker compose build` sous Windows | La lettre du lecteur du dossier courant est en minuscule (`c:\…`, cas de VS Code). Lancer la commande depuis `C:\…`, ou passer par `pnpm smoke`, qui corrige la casse.        |
+| `vendor/mailHelper` ou `vendor/FindAndFill` vide                                                  | Le dépôt a été cloné sans `--recurse-submodules` : `git submodule update --init`.                                                                                             |
+| `à définir dans .env` au démarrage de Compose                                                     | `pnpm env:creer`.                                                                                                                                                             |
+| « Relever les boîtes » échoue, journal du service : `Aucun dossier \Sent dans cette boîte`        | La boîte qui relance n'a pas de dossier des envoyés : c'est le cas d'un GreenMail neuf. `pnpm jeu:charger` le crée ; chez un hébergeur réel, vérifier le dossier « Envoyés ». |
+| Le workflow « Vérifier le service » reçoit 401                                                    | `.env` a changé depuis le dernier démarrage : `docker compose up -d` relance `n8n-init`, qui met l'identifiant à jour.                                                        |

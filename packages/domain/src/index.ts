@@ -44,3 +44,9 @@ export {
   type RangDeRelance,
   type SequenceDeRelance,
 } from './SequenceDeRelance.js';
+export {
+  dateEnToutesLettres,
+  finDeValidite,
+  objetDeLaRelance,
+  texteDeLaRelance,
+} from './TexteDeRelance.js';

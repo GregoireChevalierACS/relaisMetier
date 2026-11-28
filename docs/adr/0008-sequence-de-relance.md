@@ -16,9 +16,19 @@ Un devis resté sans réponse doit être relancé trois fois, à J+3, J+10 et J+
 - **Aucune relance n'est sautée, et deux relances sont espacées d'au moins trois jours.** Après une interruption du service, la relance en retard part dès la reprise, et la suivante attend son échéance et l'écart minimal. Le client ne reçoit jamais deux relances coup sur coup.
 - **Le domaine ne dépend que de JavaScript** : `Date.UTC`, `Date.parse` et `Intl.DateTimeFormat`, sans bibliothèque de dates ni `new Date()` (règle du domaine). Le jour de la semaine est calculé depuis le 1er janvier 1970, un jeudi.
 
+### Relève des faits (même phase, second volet)
+
+- **Le dossier « Envoyés » de la boîte est la source.** Chaque PDF joint à un message envoyé est lu par le modèle de lecture de la phase 4 (ADR 0007) : seul un devis lisible ouvre une séquence, et son **numéro** l'identifie, si bien qu'un devis renvoyé garde sa séquence. Le client est celui du devis, comme pour le mail d'accompagnement : un `Courriel` de mailHelper ne porte pas ses destinataires.
+- **Une réponse, c'est tout message reçu de l'adresse du client** après l'envoi du devis, dans la même boîte, quelle que soit la casse de l'adresse. Seuls les messages des clients suivis sont gardés en base, avec leur seule date.
+- **Les faits sont gardés en base** (`devis_envoyes`, `messages_des_clients`, `relances`) : les dossiers ne sont relus que sur la fenêtre du relevé (72 heures), et un devis reste suivi 90 jours. Un fait daté après l'heure du service est ignoré jusqu'à son heure.
+- **Une relance est réservée avant d'être déposée**, par l'insertion de sa ligne (boîte, devis, rang) : la clé primaire départage deux relèves simultanées sans verrou (concurrence optimiste). Un dépôt qui échoue libère la réservation, et la relance est retentée à la relève suivante. Si le service s'arrête entre la réservation et le dépôt, la relance est perdue plutôt que doublée : un client relancé deux fois coûte plus cher qu'une relance manquée.
+- **Le texte des relances est écrit d'avance**, sans modèle de langage : il ne dit que ce que dit le devis (numéro, date, objet, validité). La troisième annonce qu'elle est la dernière, et propose un nouveau devis si celui-ci n'est plus valable.
+
 ## Alternatives écartées
 
 - **Une machine à états stockée** (« relance 1 faite », « en attente de la 2 »…) mise à jour à chaque relevé : deux relevés simultanés ou un fait arrivé en retard la rendraient fausse, et il faudrait la réparer à la main.
 - **Rattraper en sautant les relances en retard** (ne faire que la plus récente échue) : plus court, mais le client recevrait « dernière relance » sans avoir eu la première.
 - **Échéances en jours ouvrés** (J+3 ouvrés) : plus difficile à expliquer à l'utilisateur. Les échéances restent en jours calendaires, seul le jour d'envoi est décalé.
+- **Lire les destinataires du message envoyé** : il aurait fallu les ajouter au `Courriel` de mailHelper, sans dire si le PDF joint est un devis ni lequel.
+- **Rédiger les relances avec Claude** : un coût à chaque relance, pour un texte qui ne doit rien inventer.
 - **Une bibliothèque de dates** (date-fns, Temporal en polyfill) : le domaine resterait pur, mais pour quatre fonctions, une dépendance de plus à suivre.

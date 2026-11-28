@@ -8,3 +8,18 @@ export {
 export { JournalEnMemoire, journalEnPanne } from './journalEnMemoire.js';
 export { RedacteurDAccompagnementScripte, RedacteurScripte, TrieurScripte } from './modeles.js';
 export { JournalDesAlertesEnMemoire, verifierLeContratDuJournalDesAlertes } from './alertes.js';
+export {
+  apres,
+  ligne,
+  MODELE,
+  unLecteur,
+  unPdf,
+  unTexte,
+  type ContenuDUnDevis,
+} from './devisDeTest.js';
+export {
+  JournalDesRelancesEnMemoire,
+  unDevisLu,
+  unEnvoiDeDevis,
+  verifierLeContratDuJournalDesRelances,
+} from './relances.js';

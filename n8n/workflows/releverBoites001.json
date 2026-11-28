@@ -113,6 +113,34 @@
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 5000
+    },
+    {
+      "id": "0b7a6f3e-5c1d-4e2a-9f10-2a3b4c5d6e06",
+      "name": "POST /boites/:id/relancer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'http://service:3000/boites/' + encodeURIComponent($('GET /boites').item.json.id) + '/relancer' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "serviceRelais001",
+          "name": "Service relaisMetier"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
     }
   ],
   "connections": {
@@ -154,6 +182,17 @@
         [
           {
             "node": "POST /boites/:id/trier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST /boites/:id/trier": {
+      "main": [
+        [
+          {
+            "node": "POST /boites/:id/relancer",
             "type": "main",
             "index": 0
           }

@@ -1,5 +1,11 @@
-import type { Courriel } from '@mailhelper/domain';
-import type { CleDeTraitement, DevisLu, EtatDeTraitement, Traitement } from '@relaismetier/domain';
+import type { Courriel, IdDeCourriel } from '@mailhelper/domain';
+import type {
+  CleDeTraitement,
+  DevisLu,
+  EtatDeTraitement,
+  RangDeRelance,
+  Traitement,
+} from '@relaismetier/domain';
 
 /**
  * Le journal des courriels relevés : ce qui garantit qu'un courriel relu deux fois (n8n réessaie,
@@ -66,4 +72,65 @@ export interface JournalDesAlertes {
     cause: string,
     maintenant: number,
   ): Promise<{ readonly due: boolean; readonly occurrences: number }>;
+}
+
+/** Un devis trouvé dans le dossier « Envoyés » d'une boîte : il ouvre une séquence de relance. */
+export interface EnvoiDeDevis {
+  readonly boite: string;
+  /** Identifiant du message envoyé dans la boîte, d'où partira la relance. */
+  readonly idCourriel: IdDeCourriel;
+  readonly envoyeLe: number;
+  /** Les champs lus dans le PDF joint ; `numero` identifie la séquence. */
+  readonly devis: DevisLu;
+}
+
+/** Un message reçu d'un client qui a un devis en suivi : il arrête sa séquence. */
+export interface MessageDUnClient {
+  readonly boite: string;
+  readonly idCourriel: string;
+  /** Adresse de l'expéditeur, en minuscules. */
+  readonly de: string;
+  readonly recuLe: number;
+}
+
+export interface RelanceFaite {
+  readonly rang: RangDeRelance;
+  readonly faiteLe: number;
+}
+
+/** Tous les faits connus d'un devis : de quoi recalculer sa séquence (`sequenceDeRelance`). */
+export interface DevisEnSuivi {
+  /** Le premier envoi du devis : un devis renvoyé garde sa séquence. */
+  readonly premierEnvoi: EnvoiDeDevis;
+  readonly autresEnvois: readonly number[];
+  /** Instants des messages reçus du client du devis, dans la même boîte. */
+  readonly messagesDuClient: readonly number[];
+  readonly relances: readonly RelanceFaite[];
+}
+
+export interface CleDeRelance {
+  readonly boite: string;
+  readonly numero: string;
+  readonly rang: RangDeRelance;
+}
+
+/**
+ * Les faits des relances : devis envoyés, messages des clients, relances faites. Aucune séquence
+ * n'y est stockée, elle est recalculée à chaque fois. Contrat vérifié par
+ * `verifierLeContratDuJournalDesRelances`, pour la doublure en mémoire comme pour PostgreSQL.
+ */
+export interface JournalDesRelances {
+  /** Inscrit les envois encore inconnus (par boîte, message et numéro), ignore les autres. */
+  inscrireLesEnvois(envois: readonly EnvoiDeDevis[]): Promise<void>;
+  /** Inscrit les messages encore inconnus (par boîte et message), ignore les autres. */
+  inscrireLesMessages(messages: readonly MessageDUnClient[]): Promise<void>;
+  /** Les devis de la boîte envoyés pour la première fois depuis `depuis`, avec leurs faits. */
+  lireLesDevisEnSuivi(boite: string, depuis: number): Promise<readonly DevisEnSuivi[]>;
+  /**
+   * Réserve une relance avant de la faire. Vrai si cet appel l'obtient ; faux si elle l'était
+   * déjà. Atomique : de deux relèves simultanées, une seule obtient la relance.
+   */
+  reserverLaRelance(cle: CleDeRelance, faiteLe: number): Promise<boolean>;
+  /** Libère une relance réservée dont le dépôt a échoué : elle sera retentée. */
+  libererLaRelance(cle: CleDeRelance): Promise<void>;
 }

@@ -107,6 +107,8 @@ services:
       FICHIER_DES_REPONSES_FREQUENTES: /config/reponses-frequentes.md
       # Lecture des devis transférés à l'adresse dédiée (FindAndFill), voir config/boites.json.
       FICHIER_DU_MODELE_DE_DEVIS: /config/modeles/devis.json
+      # Fuseau et fermetures de l'entreprise, qui décalent les relances (ADR 0008).
+      FICHIER_DU_CALENDRIER: /config/calendrier.json
       # Destinataire des alertes quand un workflow échoue (envoyées par n8n, via le SMTP de n8n-init).
       ADRESSE_DE_L_ADMINISTRATEUR: ${ADRESSE_DE_L_ADMINISTRATEUR:-admin@atelier-thermique.test}
       EXPEDITEUR_DES_ALERTES: ${EXPEDITEUR_DES_ALERTES:-alertes@atelier-thermique.test}

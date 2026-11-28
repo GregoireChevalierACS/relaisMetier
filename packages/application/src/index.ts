@@ -16,10 +16,14 @@ export type { JournalDesTraitements } from './ports.js';
 export type { Redacteur, RedacteurDAccompagnement, ReservationDeTri, Trieur } from './ports.js';
 export {
   accompagnerLeDevis,
+  lireLeDevisJoint,
   lireLeDevisTransfere,
+  schemaDuDevis,
   type AccompagnementDesDevis,
   type DependancesDeLAccompagnement,
   type DevisAAccompagner,
+  type LectureDesDevis,
+  type RefusDuDevisJoint,
 } from './accompagnement.js';
 export { schemaDeRedaction, schemaDeTri, type Redaction, type Tri } from './schemasDuModele.js';
 export {
@@ -39,3 +43,19 @@ export {
   type SignalementDePanne,
 } from './alertes.js';
 export type { JournalDesAlertes } from './ports.js';
+export {
+  creerLesRelances,
+  DUREE_DE_SUIVI_EN_JOURS,
+  type CasDUsageDesRelances,
+  type CompteRenduDesRelances,
+  type DependancesDesRelances,
+} from './relances.js';
+export type {
+  CleDeRelance,
+  DevisEnSuivi,
+  EnvoiDeDevis,
+  JournalDesRelances,
+  MessageDUnClient,
+  RelanceFaite,
+} from './ports.js';
+export { regrouperLesDevisEnSuivi } from './devisEnSuivi.js';

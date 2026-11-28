@@ -9,7 +9,8 @@
       "port": 3143,
       "securise": false,
       "utilisateur": "devis@atelier-thermique.test"
-    }
+    },
+    "relances": true
   },
   {
     "id": "accueil",
