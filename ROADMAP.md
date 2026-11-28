@@ -156,9 +156,9 @@ Découpée en trois étapes : **3a** relevé et idempotence, **3b** tri et réda
 
 **Terminée quand** : la machine à états `SequenceDeRelance` est couverte par des tests de propriétés. Une séquence s'arrête toujours dès la première réponse du client, et un même historique de courriels, quel que soit son ordre d'arrivée, donne les mêmes relances. Une semaine simulée de bout en bout produit les relances attendues à J+3, J+10 et J+21.
 
-- [ ] Domaine : `SequenceDeRelance`, calculée à partir des faits (devis envoyé, réponse reçue, relance envoyée) et non mise à jour à la main.
+- [x] Domaine : `SequenceDeRelance`, calculée à partir des faits (devis envoyé, réponse reçue, relance envoyée) et non mise à jour à la main ([ADR 0008](docs/adr/0008-sequence-de-relance.md)). Tests de propriétés : même séquence quel que soit l'ordre des faits, même répétés ; arrêt à toute réponse postérieure à l'envoi ; sur trois mois simulés, trois relances, chacune un jour ouvré, à son échéance au plus tôt. Une relance en retard n'est jamais sautée, et deux relances sont espacées d'au moins trois jours.
 - [ ] Le dossier « Envoyés » est la source : un mail avec un devis PDF joint ouvre une séquence.
-- [ ] Fêtes, week-ends et absences déclarées décalent les relances.
+- [x] Fêtes, week-ends et absences déclarées décalent les relances au premier jour ouvré suivant (`Calendrier`, jours comptés dans le fuseau de l'entreprise). Reste à déclarer les absences dans la configuration du service.
 - [ ] Deux modes : **brouillon** par défaut, et **envoi** par SMTP, activable par boîte, avec un interrupteur qui coupe tout.
 - [ ] Concurrence optimiste en base : deux relevés simultanés ne créent jamais deux relances.
 
