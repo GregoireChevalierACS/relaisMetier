@@ -48,7 +48,12 @@ export default {
         "mailHelper et FindAndFill ne sont consommés que par leurs points d'entrée : leurs fichiers internes peuvent changer sans prévenir.",
       severity: 'error',
       from: { path: '^(packages|apps)/' },
-      to: { path: '^vendor/[^/]+/packages/[^/]+/src/(?!(testing/)?index\\.ts$)' },
+      to: {
+        path: '^vendor/[^/]+/packages/[^/]+/src/(?!(testing/)?index\\.ts$)',
+        // Le point d'entrée « /pdf » de FindAndFill (exports de son package.json), séparé pour
+        // que seuls ses utilisateurs chargent pdf.js.
+        pathNot: '^vendor/FindAndFill/packages/adapters-fichiers/src/pdf-texte\\.ts$',
+      },
     },
     {
       name: 'llm-confine',

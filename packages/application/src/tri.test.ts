@@ -14,7 +14,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { creerLesCasDUsageDesBoites, type BoiteGeree } from './boites.js';
 import type { Redacteur, Trieur } from './ports.js';
-import { JournalEnMemoire, RedacteurScripte, TrieurScripte } from './testing/index.js';
+import {
+  JournalEnMemoire,
+  RedacteurDAccompagnementScripte,
+  RedacteurScripte,
+  TrieurScripte,
+} from './testing/index.js';
 import { creerLeTri, DUREE_DE_RESERVATION_EN_MILLISECONDES, type Modeles } from './tri.js';
 
 const unClient = (id: string, surcharges: Partial<Parameters<typeof unCourriel>[0]> = {}) =>
@@ -59,7 +64,9 @@ async function unBanc({
     signalerUnePanne,
   }).relever('devis');
   const boite = { ...releve, reception: reception ?? releve.reception };
-  const modeles: Modeles | null = sansModele ? null : { trieur, redacteur };
+  const modeles: Modeles | null = sansModele
+    ? null
+    : { trieur, redacteur, redacteurDAccompagnement: new RedacteurDAccompagnementScripte() };
   const tri = creerLeTri({ boites: [boite], journal, horloge, modeles, signalerUnePanne });
   return { tri, journal, depositaire, signalerUnePanne };
 }
@@ -80,6 +87,7 @@ describe('trier', () => {
         brouillons: 0,
         aRetenter: 0,
         misDeCote: 0,
+        causes: [],
       },
     });
     expect(await etatDe(journal, '1')).toEqual({ kind: 'a-trier', tentatives: 0 });
@@ -181,7 +189,11 @@ describe('trier', () => {
       ],
       journal,
       horloge: new HorlogeFixe(),
-      modeles: { trieur: new TrieurScripte(), redacteur: new RedacteurScripte() },
+      modeles: {
+        trieur: new TrieurScripte(),
+        redacteur: new RedacteurScripte(),
+        redacteurDAccompagnement: new RedacteurDAccompagnementScripte(),
+      },
       signalerUnePanne: vi.fn(),
     });
 

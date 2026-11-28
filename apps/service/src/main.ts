@@ -3,6 +3,8 @@
 import { readFileSync } from 'node:fs';
 
 import Anthropic from '@anthropic-ai/sdk';
+import { lecteurPdf } from '@findandfill/adapters-fichiers/pdf';
+import type { ModeleDeLecturePdf } from '@findandfill/domain';
 import { serve } from '@hono/node-server';
 import type { Horloge } from '@mailhelper/application';
 import { creerInstant } from '@mailhelper/domain';
@@ -22,7 +24,12 @@ import { creerLeJournalDesAlertesPostgres } from './database/journalDesAlertesPo
 import { creerLeJournalPostgres } from './database/journalPostgres.js';
 import { migrer } from './database/migrations.js';
 import { creerLApplication } from './http/application.js';
-import { creerLeRedacteurClaude, creerLeTrieurClaude } from './llm/modelesClaude.js';
+import {
+  creerLeRedacteurClaude,
+  creerLeRedacteurDAccompagnementClaude,
+  creerLeTrieurClaude,
+} from './llm/modelesClaude.js';
+import { lireLeModeleDeDevis } from './modeleDeDevis.js';
 
 const horlogeSysteme: Horloge = {
   maintenant() {
@@ -32,21 +39,39 @@ const horlogeSysteme: Horloge = {
   },
 };
 
-function versLaBoiteGeree({
-  id,
-  adresse,
-  nom,
-  parallelisme,
-  imap,
-}: ConfigurationDeBoite): BoiteGeree {
+const versLeDepositaire = ({ nom, adresse, imap }: ConfigurationDeBoite) =>
+  creerLeDepositaireImap({ connexion: imap, expediteur: { nom, adresse } });
+
+/**
+ * La boîte et ses accès. L'adresse dédiée aux devis dépose ses brouillons dans une autre boîte
+ * (devis@) : le client reçoit le devis de l'adresse qui suivra ses relances.
+ */
+function versLaBoiteGeree(
+  boite: ConfigurationDeBoite,
+  toutes: readonly ConfigurationDeBoite[],
+  modeleDeDevis: () => ModeleDeLecturePdf,
+): BoiteGeree {
+  const { id, adresse, parallelisme, imap, accompagnement } = boite;
   const connexion: ConnexionImap = imap;
+  const destination = toutes.find(({ id: autre }) => autre === accompagnement?.brouillonsDans);
   return {
     id,
     adresse,
     parallelisme,
     reception: creerLaBoiteImap({ connexion, dossier: 'reception' }),
     envoyes: creerLaBoiteImap({ connexion, dossier: 'envoyes' }),
-    depositaire: creerLeDepositaireImap({ connexion, expediteur: { nom, adresse } }),
+    depositaire: versLeDepositaire(boite),
+    // La configuration garantit que la boîte des brouillons existe (lireLesBoites).
+    ...(accompagnement === null || destination === undefined
+      ? {}
+      : {
+          accompagnement: {
+            depositaire: versLeDepositaire(destination),
+            expediteursAutorises: accompagnement.expediteursAutorises,
+            lecteur: lecteurPdf,
+            modele: modeleDeDevis(),
+          },
+        }),
   };
 }
 
@@ -65,6 +90,9 @@ function lesModeles({ claude, fichierDesReponsesFrequentes }: Configuration): Mo
       modele: claude.modeleDeRedaction,
       reponsesFrequentes: readFileSync(fichierDesReponsesFrequentes, 'utf8'),
     }),
+    redacteurDAccompagnement: creerLeRedacteurDAccompagnementClaude(envoyer, {
+      modele: claude.modeleDeRedaction,
+    }),
   };
 }
 
@@ -82,7 +110,13 @@ async function demarrer(): Promise<void> {
     console.error('Panne pendant le traitement d’une requête :', erreur);
   };
 
-  const boites = configurationDesBoites.map(versLaBoiteGeree);
+  // Le modèle de lecture des devis n'est lu (et vérifié) que si une boîte en a besoin.
+  let modeleDeDevis: ModeleDeLecturePdf | undefined;
+  const lireLeModele = () =>
+    (modeleDeDevis ??= lireLeModeleDeDevis(process.env, (chemin) => readFileSync(chemin, 'utf8')));
+  const boites = configurationDesBoites.map((boite) =>
+    versLaBoiteGeree(boite, configurationDesBoites, lireLeModele),
+  );
   const journal = creerLeJournalPostgres(pool);
   const application = creerLApplication({
     secretPartage: configuration.secretPartage,

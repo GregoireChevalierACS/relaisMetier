@@ -11,7 +11,14 @@ export {
   type RegleDeNonReponse,
   type ReponseFournisseur,
 } from './courriels.js';
-export { BOITES, DOMAINE, FOURNISSEURS, type Boite, type CodeFournisseur } from './entreprise.js';
+export {
+  BOITES,
+  DIRECTION,
+  DOMAINE,
+  FOURNISSEURS,
+  type Boite,
+  type CodeFournisseur,
+} from './entreprise.js';
 export {
   CHEMINS,
   FICHIER_DU_MANIFESTE,
@@ -23,6 +30,7 @@ export {
   type FichierGenere,
   type Jeu,
   type Manifeste,
+  type TransfertAttendu,
 } from './jeu.js';
 export type { Aide, ContratDEntretien, Devis, DevisSigne, LigneDeDevis } from './modele.js';
 export type { Personne } from './personnes.js';

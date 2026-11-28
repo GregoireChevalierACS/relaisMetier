@@ -22,13 +22,14 @@ describe('genererLeJeu', async () => {
     expect(autre.get(FICHIER_DU_MANIFESTE)).not.toEqual(fichiers.get(FICHIER_DU_MANIFESTE));
   });
 
-  it('écrit 50 courriels reçus, 8 envois de devis, 8 devis, une variante, 2 exports et le manifeste', () => {
+  it('écrit 50 courriels reçus, 8 envois de devis, 9 transferts, 8 devis, une variante, 2 exports et le manifeste', () => {
     expect([...fichiers.keys()].filter((c) => c.startsWith('courriels/'))).toHaveLength(50);
     expect([...fichiers.keys()].filter((c) => c.startsWith('envoyes/'))).toHaveLength(8);
+    expect([...fichiers.keys()].filter((c) => c.startsWith('transferts/'))).toHaveLength(9);
     expect([...fichiers.keys()].filter((c) => c.endsWith('.pdf'))).toHaveLength(9);
     expect(fichiers.has(CHEMINS.devisSignes)).toBe(true);
     expect(fichiers.has(CHEMINS.contrats)).toBe(true);
-    expect(fichiers.size).toBe(70);
+    expect(fichiers.size).toBe(79);
   });
 
   it('écrit dans le manifeste l’empreinte de chaque autre fichier', () => {
@@ -90,6 +91,39 @@ describe('genererLeJeu', async () => {
       expect(texte).toContain(`Message-ID: ${envoi.messageId}`);
       expect(texte).toContain(`filename="${envoi.devis}.pdf"`);
       expect(envoi.envoyeLe < jeu.manifeste.jourDeReference).toBe(true);
+    }
+  });
+
+  it('transfère chaque devis, et la variante, à envoi-devis@ depuis la direction, PDF joint', () => {
+    const { transferts } = jeu.manifeste;
+    expect(transferts.map(({ pieceJointe }) => pieceJointe)).toEqual([
+      ...jeu.manifeste.envoyes.map(({ devis }) => `${devis}.pdf`),
+      'D-2027-0001-v2.pdf',
+    ]);
+    for (const transfert of transferts) {
+      const texte = fichiers.get(transfert.fichier)?.toString() ?? '';
+      expect(texte).toContain(`Message-ID: ${transfert.messageId}`);
+      expect(texte).toContain('From: "Julien Mercier" <direction@atelier-thermique.test>');
+      expect(texte).toContain(`<${jeu.manifeste.boites['envoi-devis']}>`);
+      expect(texte).toContain(`filename="${transfert.pieceJointe}"`);
+      // Le PDF joint est, octet pour octet, celui du devis ou de sa variante.
+      const base64 = /\r\n\r\n([A-Za-z0-9+/=\r\n]+)\r\n--[^\r\n]*--\r\n$/.exec(texte)?.[1] ?? '';
+      const pdf = Buffer.from(base64.replace(/\r\n/g, ''), 'base64');
+      const source =
+        'refus' in transfert.attendu
+          ? CHEMINS.variante(transfert.devis)
+          : CHEMINS.devis(transfert.devis);
+      expect(pdf.equals(fichiers.get(source) ?? Buffer.alloc(0))).toBe(true);
+    }
+  });
+
+  it('attend un brouillon au client dans devis@ pour chaque devis, et le refus de la variante', () => {
+    const attendus = jeu.manifeste.transferts.map(({ attendu }) => attendu);
+    expect(attendus.at(-1)).toEqual({ refus: 'mise-en-page-inconnue' });
+    for (const [index, envoi] of jeu.manifeste.envoyes.entries()) {
+      expect(attendus[index]).toEqual({
+        brouillon: { boite: 'devis', a: envoi.destinataire, pieceJointe: `${envoi.devis}.pdf` },
+      });
     }
   });
 });

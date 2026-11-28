@@ -34,5 +34,21 @@
       "securise": false,
       "utilisateur": "commandes@atelier-thermique.test"
     }
+  },
+  {
+    "id": "envoi-devis",
+    "adresse": "envoi-devis@atelier-thermique.test",
+    "nom": "Atelier Thermique Démo",
+    "parallelisme": 2,
+    "imap": {
+      "hote": "greenmail",
+      "port": 3143,
+      "securise": false,
+      "utilisateur": "envoi-devis@atelier-thermique.test"
+    },
+    "accompagnement": {
+      "brouillonsDans": "devis",
+      "expediteursAutorises": ["direction@atelier-thermique.test"]
+    }
   }
 ]

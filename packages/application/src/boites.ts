@@ -7,6 +7,7 @@ import type {
 import { err, heuresAvant, motifDeNonReponse, ok, type Result } from '@mailhelper/domain';
 import { cleDeTraitement, etatInitial, type Traitement } from '@relaismetier/domain';
 
+import type { AccompagnementDesDevis } from './accompagnement.js';
 import type { JournalDesTraitements } from './ports.js';
 
 /** Une boîte partagée de l'entreprise, avec ses trois accès (contrats tenus par mailHelper). */
@@ -18,6 +19,11 @@ export interface BoiteGeree {
   readonly reception: BoiteDeReception;
   readonly envoyes: BoiteDeReception;
   readonly depositaire: DepositaireDeBrouillon;
+  /**
+   * Présent pour l'adresse dédiée aux devis (phase 4) : ses courriels ne sont pas triés, mais
+   * accompagnés (lecture du devis joint, brouillon au client).
+   */
+  readonly accompagnement?: AccompagnementDesDevis;
 }
 
 export interface DescriptionDeBoite {

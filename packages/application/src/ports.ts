@@ -1,5 +1,5 @@
 import type { Courriel } from '@mailhelper/domain';
-import type { CleDeTraitement, EtatDeTraitement, Traitement } from '@relaismetier/domain';
+import type { CleDeTraitement, DevisLu, EtatDeTraitement, Traitement } from '@relaismetier/domain';
 
 /**
  * Le journal des courriels relevés : ce qui garantit qu'un courriel relu deux fois (n8n réessaie,
@@ -42,6 +42,14 @@ export interface Trieur {
 /** Rédige le corps d'une réponse à un courriel (modèle plus grand), validé de même. */
 export interface Redacteur {
   rediger(courriel: Courriel): Promise<unknown>;
+}
+
+/**
+ * Rédige le mail qui accompagne un devis, à partir des seuls champs lus dans son PDF (jamais du
+ * PDF brut). Réponse validée par `schemaDeRedaction`, comme pour la rédaction des réponses.
+ */
+export interface RedacteurDAccompagnement {
+  rediger(devis: DevisLu): Promise<unknown>;
 }
 
 /**

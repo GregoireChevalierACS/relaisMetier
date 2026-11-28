@@ -49,5 +49,8 @@ console.log(`- ${String(manifeste.courriels.length)} courriels :`);
 for (const [categorie, nombre] of Object.entries(REPARTITION))
   console.log(`    ${categorie} : ${String(nombre)}`);
 console.log(`- ${String(manifeste.devis.length)} devis PDF, dont une mise en page modifiée`);
+console.log(
+  `- ${String(manifeste.envoyes.length)} envois de devis (devis@, dossier « Sent »), ${String(manifeste.transferts.length)} devis transférés à envoi-devis@`,
+);
 console.log(`- 2 exports Excel (devis signés, contrats d'entretien)`);
 console.log(`- les attendus et les empreintes dans ${FICHIER_DU_MANIFESTE}`);

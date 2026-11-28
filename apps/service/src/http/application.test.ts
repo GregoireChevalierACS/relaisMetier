@@ -19,6 +19,7 @@ import {
   JournalDesAlertesEnMemoire,
   JournalEnMemoire,
   journalEnPanne,
+  RedacteurDAccompagnementScripte,
   RedacteurScripte,
   TrieurScripte,
 } from '@relaismetier/application/testing';
@@ -45,7 +46,11 @@ const uneBoite = (
 function uneApplication(
   signalerUnePanne: (erreur: unknown) => void = vi.fn(),
   journal: JournalDesTraitements = new JournalEnMemoire(),
-  modeles: Modeles | null = { trieur: new TrieurScripte(), redacteur: new RedacteurScripte() },
+  modeles: Modeles | null = {
+    trieur: new TrieurScripte(),
+    redacteur: new RedacteurScripte(),
+    redacteurDAccompagnement: new RedacteurDAccompagnementScripte(),
+  },
 ) {
   const gerees = [
     uneBoite('devis', new BoiteEnMemoire([unCourriel({ recuLe: INSTANT_DE_REFERENCE })])),
@@ -243,6 +248,7 @@ describe('POST /boites/:id/trier', () => {
       brouillons: 1,
       aRetenter: 0,
       misDeCote: 0,
+      causes: [],
     });
   });
 

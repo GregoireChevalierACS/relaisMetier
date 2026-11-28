@@ -1,5 +1,6 @@
 // Charge le jeu dans les boîtes du serveur de test GreenMail : pour chaque boîte, la boîte de
-// réception reçoit ses courriels, et le dossier « Sent » les devis envoyés (IMAP APPEND), avec
+// réception reçoit ses courriels (et, pour envoi-devis@, les devis transférés), et le dossier
+// « Sent » les devis envoyés (IMAP APPEND), avec
 // leur date d'origine. Chaque dossier est vidé avant : relancer la commande redonne exactement
 // le même état.
 //
@@ -27,7 +28,11 @@ const port = Number(process.env['IMAP_PORT'] ?? '3143');
 const NOMS_DE_BOITES = Object.keys(BOITES).filter((cle): cle is Boite => cle in BOITES);
 const schemaDeMessage = z.object({ boite: z.enum(NOMS_DE_BOITES), fichier: z.string() });
 const manifeste = z
-  .object({ courriels: z.array(schemaDeMessage), envoyes: z.array(schemaDeMessage) })
+  .object({
+    courriels: z.array(schemaDeMessage),
+    transferts: z.array(schemaDeMessage),
+    envoyes: z.array(schemaDeMessage),
+  })
   .parse(JSON.parse(await readFile(join(dossier, FICHIER_DU_MANIFESTE), 'utf8')));
 
 /** Dossier des messages envoyés : « Sent », que les messageries reconnaissent comme tel. */
@@ -82,7 +87,7 @@ for (const boite of NOMS_DE_BOITES) {
   const adresse = BOITES[boite];
   const fichiersDe = (messages: readonly z.infer<typeof schemaDeMessage>[]) =>
     messages.filter((message) => message.boite === boite).map(({ fichier }) => fichier);
-  const recus = fichiersDe(manifeste.courriels);
+  const recus = fichiersDe([...manifeste.courriels, ...manifeste.transferts]);
   const envoyes = fichiersDe(manifeste.envoyes);
 
   const client = await connecter(adresse);

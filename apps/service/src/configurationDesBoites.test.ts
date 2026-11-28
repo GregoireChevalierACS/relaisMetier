@@ -45,8 +45,51 @@ describe('lireLesBoites', () => {
           utilisateur: 'devis@atelier-thermique.test',
           motDePasse: 'mot-de-passe',
         },
+        accompagnement: null,
       },
     ]);
+  });
+
+  describe('adresse dédiée aux devis', () => {
+    const ACCOMPAGNEMENT = {
+      brouillonsDans: 'devis',
+      expediteursAutorises: ['direction@atelier-thermique.test'],
+    };
+    const DEDIEE = uneBoite({
+      id: 'envoi-devis',
+      adresse: 'envoi-devis@atelier-thermique.test',
+      accompagnement: ACCOMPAGNEMENT,
+    });
+    const AVEC_DEDIEE = { ...ENV, BOITE_ENVOI_DEVIS_MOT_DE_PASSE: 'autre' };
+    const lire = (boites: unknown[]) => () => lireLesBoites(AVEC_DEDIEE, unFichier(boites));
+
+    it('lit la boîte des brouillons et les expéditeurs autorisés', () => {
+      expect(lire([uneBoite(), DEDIEE])()[1]?.accompagnement).toEqual({
+        brouillonsDans: 'devis',
+        expediteursAutorises: ['direction@atelier-thermique.test'],
+      });
+    });
+
+    it.each([
+      ['une boîte inconnue', { brouillonsDans: 'inconnue' }],
+      ['elle-même', { brouillonsDans: 'envoi-devis' }],
+    ])('refuse de déposer les brouillons dans %s', (_cas, surcharge) => {
+      const boite = { ...DEDIEE, accompagnement: { ...ACCOMPAGNEMENT, ...surcharge } };
+      expect(lire([uneBoite(), boite])).toThrow(
+        'boites.1.accompagnement.brouillonsDans doit nommer une autre boîte décrite, sans accompagnement',
+      );
+    });
+
+    it.each([
+      [[], 'doit nommer au moins une adresse'],
+      [['direction'], 'adresse invalide'],
+    ])('refuse les expéditeurs autorisés %j', (expediteursAutorises, message) => {
+      const boite = {
+        ...DEDIEE,
+        accompagnement: { ...ACCOMPAGNEMENT, expediteursAutorises },
+      };
+      expect(lire([uneBoite(), boite])).toThrow(message);
+    });
   });
 
   it('traite deux courriels à la fois par défaut', () => {
