@@ -24,6 +24,11 @@ export interface ConfigurationDeBoite {
     readonly brouillonsDans: string;
     readonly expediteursAutorises: readonly string[];
   } | null;
+  /**
+   * Vrai pour la boîte d'où partent les devis : les devis PDF de ses « Envoyés » sont relancés,
+   * en brouillon, tant que le client ne répond pas.
+   */
+  readonly relances: boolean;
 }
 
 export const FICHIER_DES_BOITES_PAR_DEFAUT = 'config/boites.json';
@@ -57,6 +62,7 @@ const schemaDeBoite = z.strictObject({
     })
     .nullable()
     .default(null),
+  relances: z.boolean({ error: 'doit valoir true ou false' }).default(false),
 });
 
 const schemaDesBoites = z
@@ -74,6 +80,18 @@ const schemaDesBoites = z
           code: 'custom',
           path: [index, 'accompagnement', 'brouillonsDans'],
           message: 'doit nommer une autre boîte décrite, sans accompagnement',
+        });
+      }
+    }
+  })
+  .superRefine((boites, contexte) => {
+    // L'adresse dédiée n'envoie rien elle-même : ses devis partent de la boîte des brouillons.
+    for (const [index, { accompagnement, relances }] of boites.entries()) {
+      if (accompagnement !== null && relances) {
+        contexte.addIssue({
+          code: 'custom',
+          path: [index, 'relances'],
+          message: 'ne peut valoir true pour une adresse dédiée : relancez depuis brouillonsDans',
         });
       }
     }

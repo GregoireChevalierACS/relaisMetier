@@ -46,8 +46,21 @@ describe('lireLesBoites', () => {
           motDePasse: 'mot-de-passe',
         },
         accompagnement: null,
+        relances: false,
       },
     ]);
+  });
+
+  describe('relances', () => {
+    it('relance les devis envoyés de la boîte qui le demande', () => {
+      expect(lireLesBoites(ENV, unFichier([uneBoite({ relances: true })]))[0]?.relances).toBe(true);
+    });
+
+    it('refuse une valeur qui n’est pas un booléen', () => {
+      expect(() => lireLesBoites(ENV, unFichier([uneBoite({ relances: 'oui' })]))).toThrow(
+        'boites.0.relances doit valoir true ou false',
+      );
+    });
   });
 
   describe('adresse dédiée aux devis', () => {
@@ -77,6 +90,12 @@ describe('lireLesBoites', () => {
       const boite = { ...DEDIEE, accompagnement: { ...ACCOMPAGNEMENT, ...surcharge } };
       expect(lire([uneBoite(), boite])).toThrow(
         'boites.1.accompagnement.brouillonsDans doit nommer une autre boîte décrite, sans accompagnement',
+      );
+    });
+
+    it('refuse les relances depuis l’adresse dédiée', () => {
+      expect(lire([uneBoite(), { ...DEDIEE, relances: true }])).toThrow(
+        'boites.1.relances ne peut valoir true pour une adresse dédiée : relancez depuis brouillonsDans',
       );
     });
 

@@ -33,7 +33,14 @@ describe('migrations', () => {
     const neuve = await base();
     expect(await migrer(neuve.pool)).toEqual(MIGRATIONS.map(({ numero }) => numero));
     expect(await migrer(neuve.pool)).toEqual([]);
-    expect(await tables(neuve)).toEqual(['alertes', 'migrations', 'traitements']);
+    expect(await tables(neuve)).toEqual([
+      'alertes',
+      'devis_envoyes',
+      'messages_des_clients',
+      'migrations',
+      'relances',
+      'traitements',
+    ]);
   });
 
   it('descend chaque migration, puis la remonte', async () => {

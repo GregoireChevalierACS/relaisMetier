@@ -9,6 +9,7 @@ import {
 import type { BoiteDeReception } from '@mailhelper/application';
 import {
   creerLesAlertes,
+  creerLesRelances,
   creerLeTri,
   creerLesCasDUsageDesBoites,
   type BoiteGeree,
@@ -17,6 +18,7 @@ import {
 } from '@relaismetier/application';
 import {
   JournalDesAlertesEnMemoire,
+  JournalDesRelancesEnMemoire,
   JournalEnMemoire,
   journalEnPanne,
   RedacteurDAccompagnementScripte,
@@ -65,7 +67,21 @@ function uneApplication(
     a: 'admin@exemple.test',
     de: 'alertes@exemple.test',
   });
-  return creerLApplication({ secretPartage: SECRET, boites, tri, alertes, signalerUnePanne });
+  const relances = creerLesRelances({
+    boites: gerees,
+    journal: new JournalDesRelancesEnMemoire(),
+    horloge,
+    calendrier: { fuseau: 'Europe/Paris', absences: [] },
+    signalerUnePanne,
+  });
+  return creerLApplication({
+    secretPartage: SECRET,
+    boites,
+    tri,
+    relances,
+    alertes,
+    signalerUnePanne,
+  });
 }
 
 const authentifiee = (secret = SECRET): RequestInit => ({
@@ -263,6 +279,27 @@ describe('POST /boites/:id/trier', () => {
     const reponse = await poster(uneApplication(), '/boites/inconnue/trier');
     expect(reponse.status).toBe(404);
   });
+});
+
+describe('POST /boites/:id/relancer', () => {
+  const poster = (chemin: string) =>
+    uneApplication().request(chemin, { method: 'POST', ...authentifiee() });
+
+  it('rend compte des relances d’une boîte', async () => {
+    const reponse = await poster('/boites/devis/relancer');
+    expect(reponse.status).toBe(200);
+    // Les boîtes de ce test ne relancent pas : le compte rendu le dit.
+    expect(await reponse.json()).toMatchObject({ desactive: true, relances: 0 });
+  });
+
+  it.each([['inconnue', 404, 'boite-inconnue']])(
+    'répond en Problem Details pour la boîte %s',
+    async (id, statut, type) => {
+      const reponse = await poster(`/boites/${id}/relancer`);
+      expect(reponse.status).toBe(statut);
+      expect(await reponse.json()).toMatchObject({ type: `urn:relaismetier:probleme:${type}` });
+    },
+  );
 });
 
 describe('POST /alertes', () => {

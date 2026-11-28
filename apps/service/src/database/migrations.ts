@@ -88,6 +88,40 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
     descendre: 'DROP TABLE alertes;',
   },
+  {
+    numero: 4,
+    nom: 'relances',
+    // Des faits, jamais une séquence : elle est recalculée à chaque relève (ADR 0008).
+    monter: `
+      CREATE TABLE devis_envoyes (
+        boite        text NOT NULL,
+        id_courriel  text NOT NULL CHECK (id_courriel <> ''),
+        numero       text NOT NULL,
+        envoye_le    timestamptz(3) NOT NULL,
+        -- Les champs lus dans le PDF joint, dont l'adresse du client (courrielDuClient).
+        devis        jsonb NOT NULL,
+        PRIMARY KEY (boite, id_courriel, numero)
+      );
+      CREATE INDEX devis_envoyes_par_numero ON devis_envoyes (boite, numero, envoye_le);
+      CREATE TABLE messages_des_clients (
+        boite        text NOT NULL,
+        id_courriel  text NOT NULL,
+        de           text NOT NULL CHECK (de = lower(de)),
+        recu_le      timestamptz(3) NOT NULL,
+        PRIMARY KEY (boite, id_courriel)
+      );
+      CREATE INDEX messages_des_clients_par_adresse ON messages_des_clients (boite, de);
+      -- Une relance par devis et par rang : la clé primaire départage deux relèves simultanées.
+      CREATE TABLE relances (
+        boite        text NOT NULL,
+        numero       text NOT NULL,
+        rang         integer NOT NULL CHECK (rang BETWEEN 1 AND 3),
+        faite_le     timestamptz(3) NOT NULL,
+        PRIMARY KEY (boite, numero, rang)
+      );
+    `,
+    descendre: 'DROP TABLE relances, messages_des_clients, devis_envoyes;',
+  },
 ];
 
 /** Verrou consultatif pris par chaque migration : deux services qui démarrent ne migrent pas ensemble. */

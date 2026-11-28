@@ -1,6 +1,7 @@
 import type {
   CasDUsageDesAlertes,
   CasDUsageDesBoites,
+  CasDUsageDesRelances,
   CasDUsageDuTri,
 } from '@relaismetier/application';
 import { Hono } from 'hono';
@@ -13,6 +14,7 @@ export interface DependancesHttp {
   readonly secretPartage: string;
   readonly boites: CasDUsageDesBoites;
   readonly tri: CasDUsageDuTri;
+  readonly relances: CasDUsageDesRelances;
   readonly alertes: CasDUsageDesAlertes;
   /** Reçoit les pannes, dont le détail n'est jamais renvoyé à l'appelant. */
   readonly signalerUnePanne: (erreur: unknown) => void;
@@ -36,6 +38,7 @@ export function creerLApplication({
   secretPartage,
   boites,
   tri,
+  relances,
   alertes,
   signalerUnePanne,
 }: DependancesHttp): Hono {
@@ -71,6 +74,13 @@ export function creerLApplication({
   // Appelé par n8n après chaque relevé : trie les courriels réservés et dépose les brouillons.
   application.post('/boites/:id/trier', async (contexte) => {
     const resultat = await tri.trier(contexte.req.param('id'));
+    if (!resultat.ok) return repondreParUnProbleme(contexte, resultat.error.kind);
+    return contexte.json(resultat.value);
+  });
+
+  // Appelé par n8n après chaque tri : prépare les relances dues aujourd'hui, jamais deux fois.
+  application.post('/boites/:id/relancer', async (contexte) => {
+    const resultat = await relances.relancer(contexte.req.param('id'));
     if (!resultat.ok) return repondreParUnProbleme(contexte, resultat.error.kind);
     return contexte.json(resultat.value);
   });

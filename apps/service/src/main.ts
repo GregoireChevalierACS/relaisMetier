@@ -11,6 +11,7 @@ import { creerInstant } from '@mailhelper/domain';
 import { creerLaBoiteImap, creerLeDepositaireImap, type ConnexionImap } from '@mailhelper/imap';
 import {
   creerLesAlertes,
+  creerLesRelances,
   creerLeTri,
   creerLesCasDUsageDesBoites,
   type BoiteGeree,
@@ -18,9 +19,11 @@ import {
 } from '@relaismetier/application';
 import pg from 'pg';
 
+import { lireLeCalendrier } from './calendrier.js';
 import { ConfigurationInvalide, lireLaConfiguration, type Configuration } from './configuration.js';
 import { lireLesBoites, type ConfigurationDeBoite } from './configurationDesBoites.js';
 import { creerLeJournalDesAlertesPostgres } from './database/journalDesAlertesPostgres.js';
+import { creerLeJournalDesRelancesPostgres } from './database/journalDesRelancesPostgres.js';
 import { creerLeJournalPostgres } from './database/journalPostgres.js';
 import { migrer } from './database/migrations.js';
 import { creerLApplication } from './http/application.js';
@@ -51,7 +54,7 @@ function versLaBoiteGeree(
   toutes: readonly ConfigurationDeBoite[],
   modeleDeDevis: () => ModeleDeLecturePdf,
 ): BoiteGeree {
-  const { id, adresse, parallelisme, imap, accompagnement } = boite;
+  const { id, adresse, parallelisme, imap, accompagnement, relances } = boite;
   const connexion: ConnexionImap = imap;
   const destination = toutes.find(({ id: autre }) => autre === accompagnement?.brouillonsDans);
   return {
@@ -72,6 +75,8 @@ function versLaBoiteGeree(
             modele: modeleDeDevis(),
           },
         }),
+    // Les devis envoyés sont reconnus par la même lecture que les devis transférés.
+    ...(relances ? { relances: { lecteur: lecteurPdf, modele: modeleDeDevis() } } : {}),
   };
 }
 
@@ -98,9 +103,10 @@ function lesModeles({ claude, fichierDesReponsesFrequentes }: Configuration): Mo
 
 async function demarrer(): Promise<void> {
   const configuration = lireLaConfiguration(process.env);
-  const configurationDesBoites = lireLesBoites(process.env, (chemin) =>
-    readFileSync(chemin, 'utf8'),
-  );
+  const lireUnFichier = (chemin: string) => readFileSync(chemin, 'utf8');
+  const configurationDesBoites = lireLesBoites(process.env, lireUnFichier);
+  // Lu avant toute requête : un calendrier faux empêche le service de démarrer.
+  const calendrier = lireLeCalendrier(process.env, lireUnFichier);
   // Le schéma est mis à jour avant d'accepter la moindre requête.
   const pool = new pg.Pool({ connectionString: configuration.urlDeLaBase });
   const migrations = await migrer(pool);
@@ -112,8 +118,7 @@ async function demarrer(): Promise<void> {
 
   // Le modèle de lecture des devis n'est lu (et vérifié) que si une boîte en a besoin.
   let modeleDeDevis: ModeleDeLecturePdf | undefined;
-  const lireLeModele = () =>
-    (modeleDeDevis ??= lireLeModeleDeDevis(process.env, (chemin) => readFileSync(chemin, 'utf8')));
+  const lireLeModele = () => (modeleDeDevis ??= lireLeModeleDeDevis(process.env, lireUnFichier));
   const boites = configurationDesBoites.map((boite) =>
     versLaBoiteGeree(boite, configurationDesBoites, lireLeModele),
   );
@@ -136,6 +141,13 @@ async function demarrer(): Promise<void> {
       journal,
       horloge: horlogeSysteme,
       modeles: lesModeles(configuration),
+      signalerUnePanne,
+    }),
+    relances: creerLesRelances({
+      boites,
+      journal: creerLeJournalDesRelancesPostgres(pool),
+      horloge: horlogeSysteme,
+      calendrier,
       signalerUnePanne,
     }),
     signalerUnePanne,
