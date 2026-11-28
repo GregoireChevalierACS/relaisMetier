@@ -20,14 +20,21 @@ import {
   type BoiteGeree,
   type ProblemeDeConnexion,
 } from './boites.js';
-import type { JournalDesTraitements, Redacteur, Trieur } from './ports.js';
+import { accompagnerLeDevis } from './accompagnement.js';
+import type {
+  JournalDesTraitements,
+  Redacteur,
+  RedacteurDAccompagnement,
+  Trieur,
+} from './ports.js';
 import { deciderDuTri } from './decision.js';
 import { schemaDeRedaction } from './schemasDuModele.js';
 
-/** Les deux modèles : un petit pour trier, un plus grand pour rédiger. */
+/** Les modèles : un petit pour trier, un plus grand pour rédiger réponses et accompagnements. */
 export interface Modeles {
   readonly trieur: Trieur;
   readonly redacteur: Redacteur;
+  readonly redacteurDAccompagnement: RedacteurDAccompagnement;
 }
 
 export interface DependancesDuTri {
@@ -49,8 +56,10 @@ export interface CompteRenduDeTri {
   readonly brouillons: number;
   /** Échecs qui seront retentés au prochain tri. */
   readonly aRetenter: number;
-  /** Échecs de trop : mis de côté pour un humain. */
+  /** Échecs de trop, ou devis refusés : mis de côté pour un humain. */
   readonly misDeCote: number;
+  /** Pourquoi chacun a été mis de côté : le message laissé à l'équipe, lisible dans n8n. */
+  readonly causes: readonly string[];
 }
 
 export interface CasDUsageDuTri {
@@ -73,6 +82,7 @@ const RIEN: CompteRenduDeTri = {
   brouillons: 0,
   aRetenter: 0,
   misDeCote: 0,
+  causes: [],
 };
 
 /** Traite les éléments avec au plus `limite` traitements simultanés, dans l'ordre. */
@@ -103,7 +113,7 @@ export function creerLeTri({
 
   /** L'issue du tri d'un courriel. Les échecs consomment une tentative, jamais plus. */
   async function traiter(
-    { trieur, redacteur }: Modeles,
+    { trieur, redacteur, redacteurDAccompagnement }: Modeles,
     boite: BoiteGeree,
     traitement: Traitement,
     courriel: Courriel | undefined,
@@ -111,6 +121,16 @@ export function creerLeTri({
     const tentatives = tentativesDe(traitement.etat);
     if (courriel === undefined)
       return apresUnEchec(tentatives, 'courriel introuvable dans la boîte');
+
+    // L'adresse dédiée aux devis : chaque courriel est un devis transféré, à accompagner.
+    if (boite.accompagnement !== undefined) {
+      return accompagnerLeDevis(courriel, {
+        accompagnement: boite.accompagnement,
+        redacteur: redacteurDAccompagnement,
+        signalerUnePanne,
+        apresUnEchec: (cause) => apresUnEchec(tentatives, cause),
+      });
+    }
 
     let etape = 'tri';
     try {
@@ -188,6 +208,7 @@ export function creerLeTri({
         brouillons: compter('brouillon-depose'),
         aRetenter: compter('a-trier'),
         misDeCote: compter('mis-de-cote'),
+        causes: etats.flatMap((etat) => (etat.kind === 'mis-de-cote' ? [etat.cause] : [])),
       });
     },
   };

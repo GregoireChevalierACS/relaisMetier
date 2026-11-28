@@ -12,6 +12,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@findandfill/application": "workspace:*",
+    "@findandfill/domain": "workspace:*",
     "@mailhelper/application": "workspace:*",
     "@mailhelper/domain": "workspace:*",
     "@relaismetier/domain": "workspace:*",

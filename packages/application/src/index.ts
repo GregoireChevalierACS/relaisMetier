@@ -13,7 +13,14 @@ export {
   type ProblemeDeConnexion,
 } from './boites.js';
 export type { JournalDesTraitements } from './ports.js';
-export type { Redacteur, ReservationDeTri, Trieur } from './ports.js';
+export type { Redacteur, RedacteurDAccompagnement, ReservationDeTri, Trieur } from './ports.js';
+export {
+  accompagnerLeDevis,
+  lireLeDevisTransfere,
+  type AccompagnementDesDevis,
+  type DependancesDeLAccompagnement,
+  type DevisAAccompagner,
+} from './accompagnement.js';
 export { schemaDeRedaction, schemaDeTri, type Redaction, type Tri } from './schemasDuModele.js';
 export {
   creerLeTri,

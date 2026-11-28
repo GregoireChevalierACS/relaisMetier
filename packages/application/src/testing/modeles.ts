@@ -1,6 +1,7 @@
 import type { Courriel } from '@mailhelper/domain';
+import type { DevisLu } from '@relaismetier/domain';
 
-import type { Redacteur, Trieur } from '../ports.js';
+import type { Redacteur, RedacteurDAccompagnement, Trieur } from '../ports.js';
 
 /** Réponse écrite à l'avance, ou panne (une Error est levée au lieu d'être renvoyée). */
 type Reponse = unknown;
@@ -54,5 +55,26 @@ export class RedacteurScripte extends ModeleScripte implements Redacteur {
 
   rediger(courriel: Courriel): Promise<unknown> {
     return this.repondre(courriel);
+  }
+}
+
+/** Rédacteur d'accompagnement qui rejoue des réponses écrites à l'avance par numéro de devis. */
+export class RedacteurDAccompagnementScripte implements RedacteurDAccompagnement {
+  /** Les devis reçus : seuls les champs lus, jamais le PDF. */
+  readonly appels: DevisLu[] = [];
+
+  constructor(
+    private readonly reponses: ReadonlyMap<string, Reponse> = new Map(),
+    private readonly parDefaut: Reponse = {
+      texte: 'Bonjour,\n\nVeuillez trouver ci-joint notre devis.',
+    },
+  ) {}
+
+  rediger(devis: DevisLu): Promise<unknown> {
+    this.appels.push(devis);
+    const reponse = this.reponses.has(devis.numero)
+      ? this.reponses.get(devis.numero)
+      : this.parDefaut;
+    return reponse instanceof Error ? Promise.reject(reponse) : Promise.resolve(reponse);
   }
 }
