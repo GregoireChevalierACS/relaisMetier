@@ -51,7 +51,7 @@ Toutes les variables sont décrites dans [.env.example](.env.example). `pnpm env
 
 Les boîtes partagées sont décrites dans [config/boites.json](config/boites.json) : identifiant, adresse, serveur IMAP, parallélisme. Ce fichier est versionné et ne contient aucun secret. Le mot de passe de chaque boîte vient de `.env` (`BOITE_<ID>_MOT_DE_PASSE`, par exemple `BOITE_DEVIS_MOT_DE_PASSE`).
 
-Le fichier fourni décrit les trois boîtes de démonstration sur GreenMail. Chez un hébergeur réel, il faut `"port": 993`, `"securise": true` et un mot de passe d'application.
+Le fichier fourni décrit les quatre boîtes de démonstration sur GreenMail. Chez un hébergeur réel, il faut `"port": 993`, `"securise": true` et un mot de passe d'application.
 
 ### Tri et brouillons par Claude
 
@@ -62,6 +62,10 @@ ANTHROPIC_API_KEY=sk-ant-…
 ```
 
 Sans clé, le service relève les boîtes mais ne trie pas : `POST /boites/:id/trier` répond `"desactive": true`, et les courriels restent « à trier ». Chaque appel au modèle est facturé : le smoke test force donc toujours le tri à l'état désactivé. Les réponses aux questions fréquentes, utilisées par la rédaction, sont dans [config/reponses-frequentes.md](config/reponses-frequentes.md) ([ADR 0005](docs/adr/0005-tri-et-redaction-par-claude.md)).
+
+### Envoi des devis
+
+Pour envoyer un devis, transférez son PDF à `envoi-devis@` : un brouillon adressé au client, rédigé par Claude à partir des champs du devis, PDF joint, apparaît dans la boîte `devis@`. Seules les adresses `expediteursAutorises` de [config/boites.json](config/boites.json) sont acceptées, un seul PDF par transfert. Le devis est lu selon le modèle [config/modeles/devis.json](config/modeles/devis.json) ; s'il ne correspond pas (mise en page modifiée, PDF scanné, champ illisible), aucun brouillon n'est préparé, et la cause figure dans le compte rendu du tri, dans n8n ([ADR 0007](docs/adr/0007-accompagnement-des-devis.md)). Comme le tri, l'accompagnement demande une clé d'API.
 
 ### Alertes
 
