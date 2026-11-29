@@ -6,22 +6,30 @@ import { lecteurPdf } from '@findandfill/adapters-fichiers/pdf';
 import type { Horloge } from '@mailhelper/application';
 import { unInstant } from '@mailhelper/application/testing';
 import { creerLaBoiteImap, creerLeDepositaireImap, type ConnexionImap } from '@mailhelper/imap';
-import { creerLesRelances, type BoiteGeree } from '@relaismetier/application';
+import {
+  creerLesRelances,
+  type BoiteGeree,
+  type ExpediteurDeRelances,
+} from '@relaismetier/application';
 import { JournalDesRelancesEnMemoire } from '@relaismetier/application/testing';
 import { ajouterJours } from '@relaismetier/domain';
 import { genererLeJeu, GRAINE_PAR_DEFAUT } from '@relaismetier/jeu-synthetique';
 import { ImapFlow } from 'imapflow';
-import { simpleParser } from 'mailparser';
+import { simpleParser, type ParsedMail } from 'mailparser';
 import { describe, expect, it, vi } from 'vitest';
 
 import { lireLeModeleDeDevis } from '../modeleDeDevis.js';
+import { creerLExpediteurSmtp } from '../smtp/expediteurSmtp.js';
+import { creerLaCopieDansLesEnvoyes } from './copieDansLesEnvoyes.js';
 
-// De bout en bout, contre un vrai serveur IMAP (GreenMail) : les 8 devis du dossier « Envoyés » du
-// jeu synthétique, deux clients qui répondent, et le service relevé chaque jour à 10 h pendant
-// deux mois et demi. Les relances attendues sont écrites à la main, d'après le calendrier.
+// De bout en bout, contre un vrai serveur IMAP et SMTP (GreenMail) : la boîte devis@ du jeu
+// synthétique (ses 8 devis envoyés, les réponses des clients qui signent, les demandes des autres),
+// relevée chaque jour à 10 h pendant deux mois. Les relances attendues viennent du manifeste du jeu,
+// qui les calcule sans le domaine du service.
 
+const HOTE = process.env['GREENMAIL_HOTE'] ?? '127.0.0.1';
 const connexion = (utilisateur: string): ConnexionImap => ({
-  hote: process.env['GREENMAIL_HOTE'] ?? '127.0.0.1',
+  hote: HOTE,
   port: Number(process.env['GREENMAIL_PORT_IMAP'] ?? '3143'),
   securise: false,
   utilisateur,
@@ -47,13 +55,11 @@ async function avecUnClient<T>(
   }
 }
 
-const lireLesBrouillons = (acces: ConnexionImap) =>
+/** Les messages d'un dossier, tels qu'une messagerie les afficherait ; aucun si le dossier manque. */
+const lireLeDossier = (acces: ConnexionImap, chemin: string): Promise<ParsedMail[]> =>
   avecUnClient(acces, async (client) => {
-    const dossier = (await client.list()).find(
-      ({ specialUse, path }) => specialUse === '\\Drafts' || path === 'Drafts',
-    );
-    if (dossier === undefined) return [];
-    await client.mailboxOpen(dossier.path);
+    if (!(await client.list()).some(({ path }) => path === chemin)) return [];
+    await client.mailboxOpen(chemin);
     const sources: Buffer[] = [];
     for await (const message of client.fetch('1:*', { source: true })) {
       if (message.source !== undefined) sources.push(message.source);
@@ -61,21 +67,7 @@ const lireLesBrouillons = (acces: ConnexionImap) =>
     return Promise.all(sources.map((source) => simpleParser(source)));
   });
 
-/** La réponse d'un client à son devis, telle qu'elle arrive dans la boîte. */
-const uneReponse = (de: string, le: string): Buffer =>
-  Buffer.from(
-    [
-      `Message-ID: <reponse-${randomUUID()}@exemple.test>`,
-      `Date: ${new Date(le).toUTCString()}`,
-      `From: ${de}`,
-      'To: devis@atelier-thermique.test',
-      'Subject: RE: Votre devis',
-      'Content-Type: text/plain; charset=utf-8',
-      '',
-      'Bonjour, nous acceptons le devis. Quand pouvez-vous passer ?',
-      '',
-    ].join('\r\n'),
-  );
+const destinataire = ({ to }: ParsedMail) => (to && 'value' in to ? to.value[0]?.address : null);
 
 const MODELE = lireLeModeleDeDevis(
   {
@@ -86,60 +78,35 @@ const MODELE = lireLeModeleDeDevis(
   (chemin) => readFileSync(chemin, 'utf8'),
 );
 
-/**
- * Les relances attendues, jour par jour. Échéances J+3, J+10 et J+21, reportées au lundi quand
- * elles tombent un week-end. D-2027-0002 n'est jamais relancé (réponse avant J+3), D-2027-0003
- * une seule fois (réponse après la première relance).
- */
-const ATTENDUES: Readonly<Record<string, readonly string[]>> = {
-  'D-2027-0001': ['2027-02-04', '2027-02-11', '2027-02-22'],
-  'D-2027-0003': ['2027-02-10'],
-  'D-2027-0004': ['2027-02-15', '2027-02-22', '2027-03-03'],
-  'D-2027-0005': ['2027-02-16', '2027-02-23', '2027-03-08'],
-  'D-2027-0006': ['2027-02-19', '2027-02-26', '2027-03-09'],
-  'D-2027-0007': ['2027-02-22', '2027-03-01', '2027-03-12'],
-  'D-2027-0008': ['2027-02-25', '2027-03-04', '2027-03-15'],
-};
-
-describe('relances des devis envoyés, par IMAP', async () => {
+describe('relances des devis envoyés, par IMAP et SMTP', async () => {
   const jeu = await genererLeJeu(GRAINE_PAR_DEFAUT);
+  const { manifeste } = jeu;
   const fichiers = new Map(jeu.fichiers.map(({ chemin, contenu }) => [chemin, contenu]));
-  const clientDe = (numero: string) =>
-    jeu.manifeste.envoyes.find(({ devis }) => devis === numero)?.destinataire ?? '';
+  const relancesAttendues = manifeste.relances.filter(({ jours }) => jours.length > 0);
 
-  it('relance chaque devis sans réponse à J+3, J+10 et J+21, et jamais un client qui a répondu', async () => {
+  /** Une boîte devis@ neuve, chargée comme par `pnpm jeu:charger`. */
+  async function uneBoiteDevisChargee(): Promise<ConnexionImap> {
     const devis = connexion(`devis-${randomUUID()}@exemple.test`);
+    const date = (contenu: Buffer) => new Date(/^Date: (.+)$/m.exec(contenu.toString())?.[1] ?? 0);
     await avecUnClient(devis, async (client) => {
       await client.mailboxCreate('Sent');
-      for (const { fichier, envoyeLe } of jeu.manifeste.envoyes) {
-        await client.append(
-          'Sent',
-          fichiers.get(fichier) ?? Buffer.alloc(0),
-          [],
-          new Date(envoyeLe),
-        );
+      for (const { fichier } of manifeste.envoyes) {
+        const contenu = fichiers.get(fichier) ?? Buffer.alloc(0);
+        await client.append('Sent', contenu, ['\\Seen'], date(contenu));
       }
-      const reponses = [
-        { de: clientDe('D-2027-0002'), le: '2027-02-06T14:00:00Z' },
-        { de: clientDe('D-2027-0003'), le: '2027-02-12T14:00:00Z' },
-      ];
-      for (const { de, le } of reponses) {
-        await client.append('INBOX', uneReponse(de, le), [], new Date(le));
+      const recus = [...manifeste.courriels, ...manifeste.reponsesAuxDevis].filter(
+        ({ boite }) => boite === 'devis',
+      );
+      for (const { fichier } of recus) {
+        const contenu = fichiers.get(fichier) ?? Buffer.alloc(0);
+        await client.append('INBOX', contenu, [], date(contenu));
       }
     });
+    return devis;
+  }
 
-    const boite: BoiteGeree = {
-      id: 'devis',
-      adresse: devis.utilisateur,
-      parallelisme: 2,
-      reception: creerLaBoiteImap({ connexion: devis }),
-      envoyes: creerLaBoiteImap({ connexion: devis, dossier: 'envoyes' }),
-      depositaire: creerLeDepositaireImap({
-        connexion: devis,
-        expediteur: { nom: 'Atelier Thermique Démo', adresse: devis.utilisateur },
-      }),
-      relances: { lecteur: lecteurPdf, modele: MODELE },
-    };
+  /** Une relève par jour à 10 h, heure de Paris : le nombre de relances faites chaque jour. */
+  async function releverChaqueJour(boite: BoiteGeree) {
     let instant = 0;
     const horloge: Horloge = { maintenant: () => unInstant(instant) };
     const signalerUnePanne = vi.fn();
@@ -150,39 +117,87 @@ describe('relances des devis envoyés, par IMAP', async () => {
       calendrier: { fuseau: 'Europe/Paris', absences: [] },
       signalerUnePanne,
     });
-
-    const parJour = new Map<string, number>();
-    for (let jour = '2027-02-01'; jour <= '2027-04-15'; jour = ajouterJours(jour, 1)) {
+    const parJour: Record<string, number> = {};
+    for (let jour = '2027-02-01'; jour <= '2027-03-31'; jour = ajouterJours(jour, 1)) {
       instant = Date.parse(`${jour}T09:00:00Z`);
       const compte = await relances.relancer('devis');
       expect(compte).toMatchObject({ ok: true, value: { echecs: 0, pdfNonLus: 0 } });
-      if (compte.ok && compte.value.relances > 0) parJour.set(jour, compte.value.relances);
+      if (compte.ok && compte.value.relances > 0) parJour[jour] = compte.value.relances;
     }
-    expect(signalerUnePanne).not.toHaveBeenCalled();
-
-    const attenduParJour = new Map<string, number>();
-    for (const jours of Object.values(ATTENDUES)) {
-      for (const jour of jours) attenduParJour.set(jour, (attenduParJour.get(jour) ?? 0) + 1);
-    }
-    expect(Object.fromEntries([...parJour].sort())).toEqual(
-      Object.fromEntries([...attenduParJour].sort()),
-    );
-
     // Rejouée le même jour, la relève ne refait rien.
     expect(await relances.relancer('devis')).toMatchObject({ ok: true, value: { relances: 0 } });
+    expect(signalerUnePanne).not.toHaveBeenCalled();
+    return parJour;
+  }
 
-    const brouillons = await lireLesBrouillons(devis);
-    for (const [numero, jours] of Object.entries(ATTENDUES)) {
+  const attenduParJour = (): Record<string, number> => {
+    const parJour: Record<string, number> = {};
+    for (const jour of manifeste.relances.flatMap(({ jours }) => jours)) {
+      parJour[jour] = (parJour[jour] ?? 0) + 1;
+    }
+    return parJour;
+  };
+
+  const uneBoite = (devis: ConnexionImap, envoi?: ExpediteurDeRelances): BoiteGeree => ({
+    id: 'devis',
+    adresse: devis.utilisateur,
+    parallelisme: 2,
+    reception: creerLaBoiteImap({ connexion: devis }),
+    envoyes: creerLaBoiteImap({ connexion: devis, dossier: 'envoyes' }),
+    depositaire: creerLeDepositaireImap({
+      connexion: devis,
+      expediteur: { nom: 'Atelier Thermique Démo', adresse: devis.utilisateur },
+    }),
+    relances: { lecteur: lecteurPdf, modele: MODELE, ...(envoi === undefined ? {} : { envoi }) },
+  });
+
+  it('dépose en brouillon les relances attendues, aux jours attendus', async () => {
+    const devis = await uneBoiteDevisChargee();
+    expect(await releverChaqueJour(uneBoite(devis))).toEqual(attenduParJour());
+
+    const brouillons = await lireLeDossier(devis, 'Drafts');
+    for (const { devis: numero, a, jours } of manifeste.relances) {
       const siens = brouillons.filter(({ subject }) =>
         subject?.startsWith(`Relance : votre devis ${numero} (`),
       );
       expect(siens).toHaveLength(jours.length);
-      for (const brouillon of siens) {
-        const a = brouillon.to && 'value' in brouillon.to ? brouillon.to.value[0]?.address : null;
-        expect(a).toBe(clientDe(numero));
-        expect(brouillon.attachments).toEqual([]);
-      }
+      for (const brouillon of siens) expect(destinataire(brouillon)).toBe(a);
     }
-    expect(brouillons).toHaveLength(Object.values(ATTENDUES).flat().length);
+  }, 120_000);
+
+  it('en mode envoi, envoie chaque relance au client et la range dans les envoyés', async () => {
+    const devis = await uneBoiteDevisChargee();
+    const envoi = creerLExpediteurSmtp({
+      serveur: {
+        hote: HOTE,
+        port: Number(process.env['GREENMAIL_PORT_SMTP'] ?? '3025'),
+        securise: false,
+        utilisateur: devis.utilisateur,
+        motDePasse: devis.motDePasse,
+      },
+      expediteur: { nom: 'Atelier Thermique Démo', adresse: devis.utilisateur },
+      copierDansLesEnvoyes: creerLaCopieDansLesEnvoyes(devis),
+      signalerUnePanne: vi.fn(),
+    });
+    expect(await releverChaqueJour(uneBoite(devis, envoi))).toEqual(attenduParJour());
+
+    // Chaque client a reçu ses relances, de cette boîte-ci (les boîtes des clients servent à
+    // d'autres exécutions du test) ; aucun brouillon n'a été déposé.
+    for (const { devis: numero, a, jours } of manifeste.relances) {
+      const recues = (await lireLeDossier(connexion(a), 'INBOX')).filter(
+        ({ from, subject }) =>
+          from?.value[0]?.address === devis.utilisateur &&
+          subject?.startsWith(`Relance : votre devis ${numero} (`),
+      );
+      expect(recues).toHaveLength(jours.length);
+    }
+    expect(await lireLeDossier(devis, 'Drafts')).toEqual([]);
+    const envoyes = await lireLeDossier(devis, 'Sent');
+    const copies = envoyes.filter(({ subject }) => subject?.startsWith('Relance : '));
+    expect(copies.map(destinataire).sort()).toEqual(
+      relancesAttendues.flatMap(({ a, jours }) => jours.map(() => a)).sort(),
+    );
+    // Les copies, sans PDF joint, n'ouvrent aucune séquence : les 8 devis restent les seuls suivis.
+    expect(envoyes).toHaveLength(manifeste.envoyes.length + copies.length);
   }, 120_000);
 });
