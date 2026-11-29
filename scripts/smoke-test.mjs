@@ -123,13 +123,16 @@ console.log(
   `✔ Le workflow appelle le tri après chaque relevé : désactivé sans clé d'API (${String(tris.length)} boîtes).`,
 );
 
-// Puis les relances : actives pour la boîte d'où partent les devis, désactivées ailleurs, et sans
-// échec. Les devis du jeu sont datés de 2027 : à l'heure réelle, aucun n'est encore relançable.
+// Puis les relances : actives pour la boîte d'où partent les devis, désactivées ailleurs, en
+// brouillon et sans échec. Les devis du jeu sont datés de 2027 : à l'heure réelle, aucun n'est
+// encore relançable.
 const relances = premiereExecution('POST /boites/:id/relancer');
 if (
   relances.length !== boites.corps.length ||
   relances.every(({ desactive }) => desactive === true) ||
-  relances.some(({ echecs }) => echecs !== 0)
+  relances.some(({ echecs }) => echecs !== 0) ||
+  // Interrupteur coupé par défaut : aucune relance ne part sans relecture.
+  relances.some(({ mode }) => mode !== 'brouillon')
 ) {
   echouer(`les relances auraient dû être appelées pour chaque boîte : ${JSON.stringify(relances)}`);
 }
