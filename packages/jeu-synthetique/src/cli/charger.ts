@@ -33,6 +33,7 @@ const manifeste = z
     courriels: z.array(schemaDeMessage),
     transferts: z.array(schemaDeMessage),
     reponsesAuxDevis: z.array(schemaDeMessage),
+    transfertsDExports: z.array(schemaDeMessage),
     envoyes: z.array(schemaDeMessage),
   })
   .parse(JSON.parse(await readFile(join(dossier, FICHIER_DU_MANIFESTE), 'utf8')));
@@ -93,6 +94,7 @@ for (const boite of NOMS_DE_BOITES) {
     ...manifeste.courriels,
     ...manifeste.transferts,
     ...manifeste.reponsesAuxDevis,
+    ...manifeste.transfertsDExports,
   ]);
   const envoyes = fichiersDe(manifeste.envoyes);
 

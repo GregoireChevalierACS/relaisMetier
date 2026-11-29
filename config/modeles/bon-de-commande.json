@@ -1,0 +1,64 @@
+{
+  "nom": "Bon de commande standard",
+  "parametres": ["commande", "date", "devis", "fournisseur"],
+  "champs": [
+    {
+      "id": "numero",
+      "nature": "parametre",
+      "parametre": "commande",
+      "cible": { "onglet": "Bon de commande", "adresse": "B4" }
+    },
+    {
+      "id": "date",
+      "nature": "parametre",
+      "parametre": "date",
+      "cible": { "onglet": "Bon de commande", "adresse": "B5" }
+    },
+    {
+      "id": "fournisseur",
+      "nature": "parametre",
+      "parametre": "fournisseur",
+      "cible": { "onglet": "Bon de commande", "adresse": "B6" }
+    },
+    {
+      "id": "chantier",
+      "nature": "colonne",
+      "source": "devis",
+      "filtres": [{ "colonne": "N° devis", "operateur": "egal", "parametre": "devis" }],
+      "colonne": "Objet",
+      "type": "texte",
+      "cible": { "onglet": "Bon de commande", "adresse": "B7" }
+    },
+    {
+      "id": "client",
+      "nature": "colonne",
+      "source": "devis",
+      "filtres": [{ "colonne": "N° devis", "operateur": "egal", "parametre": "devis" }],
+      "colonne": "Client",
+      "type": "texte",
+      "cible": { "onglet": "Bon de commande", "adresse": "B8" }
+    },
+    {
+      "id": "devis",
+      "nature": "parametre",
+      "parametre": "devis",
+      "cible": { "onglet": "Bon de commande", "adresse": "B9" }
+    }
+  ],
+  "tableaux": [
+    {
+      "id": "articles",
+      "source": "lignes",
+      "filtres": [
+        { "colonne": "N° devis", "operateur": "egal", "parametre": "devis" },
+        { "colonne": "Fournisseur", "operateur": "egal", "parametre": "fournisseur" }
+      ],
+      "cible": { "onglet": "Bon de commande", "premiereLigne": 12, "derniereLigne": 31 },
+      "colonnes": [
+        { "colonne": "Référence", "type": "texte", "vers": "A" },
+        { "colonne": "Désignation", "type": "texte", "vers": "B" },
+        { "colonne": "Quantité", "type": "nombre", "vers": "C" }
+      ]
+    }
+  ]
+}

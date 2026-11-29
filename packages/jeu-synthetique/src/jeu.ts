@@ -1,6 +1,13 @@
 import { createHash } from 'node:crypto';
 
 import { creerAlea } from './alea.js';
+import {
+  bonsAttendus,
+  FICHIER_DE_L_EXPORT_TRANSFERE,
+  messageIdDuTransfertDeLExport,
+  versEmlDuTransfertDeLExport,
+  type BonAttendu,
+} from './commandes.js';
 import { genererLesCourriels, type AttenduDeCourriel } from './courriels.js';
 import { JOUR_DE_REFERENCE } from './dates.js';
 import { messageId, versEml } from './eml.js';
@@ -29,6 +36,7 @@ export const CHEMINS = {
   envoi: (numero: string): string => `envoyes/devis/${numero}.eml`,
   reponse: (numero: string): string => `reponses/devis/${numero}.eml`,
   transfert: (fichier: string): string => `transferts/${fichier.replace(/.pdf$/, '')}.eml`,
+  transfertDeLExport: 'transferts/devis-signes.eml',
   devisSignes: 'exports/devis-signes.xlsx',
   contrats: 'exports/contrats-entretien.xlsx',
 } as const;
@@ -96,6 +104,18 @@ export interface TransfertAttendu {
     | { readonly refus: 'mise-en-page-inconnue' };
 }
 
+/**
+ * L'export des devis signés transféré à envoi-commandes@ : il doit donner, dans commandes@, un bon
+ * de commande par devis signé et par fournisseur, en brouillon, le bon rempli joint.
+ */
+export interface TransfertDeLExportAttendu {
+  readonly fichier: string;
+  readonly boite: 'envoi-commandes';
+  readonly messageId: string;
+  readonly pieceJointe: string;
+  readonly attendu: { readonly bons: readonly BonAttendu[] };
+}
+
 /** Un devis PDF et ce que sa lecture doit donner : ses champs, ou un refus de la mise en page. */
 export type DevisAttendu =
   | { readonly fichier: string; readonly miseEnPage: 'reference'; readonly attendu: Devis }
@@ -117,6 +137,7 @@ export interface Manifeste {
   readonly reponsesAuxDevis: readonly ReponseAttendue[];
   readonly relances: readonly RelancesAttendues[];
   readonly transferts: readonly TransfertAttendu[];
+  readonly transfertsDExports: readonly TransfertDeLExportAttendu[];
   readonly devis: readonly DevisAttendu[];
   readonly exports: {
     readonly devisSignes: {
@@ -210,9 +231,14 @@ export async function genererLeJeu(graine: number): Promise<Jeu> {
     fichiers.push({ chemin: CHEMINS.variante(devis.numero), contenu: pdf });
     transferer(devis, pdf, { refus: 'mise-en-page-inconnue' });
   }
+  const devisSignes = await exporterLesDevisSignes(modele);
   fichiers.push(
-    { chemin: CHEMINS.devisSignes, contenu: await exporterLesDevisSignes(modele) },
+    { chemin: CHEMINS.devisSignes, contenu: devisSignes },
     { chemin: CHEMINS.contrats, contenu: await exporterLesContrats(modele) },
+    {
+      chemin: CHEMINS.transfertDeLExport,
+      contenu: versEmlDuTransfertDeLExport(graine, devisSignes),
+    },
   );
 
   const manifeste: Manifeste = {
@@ -238,6 +264,15 @@ export async function genererLeJeu(graine: number): Promise<Jeu> {
     reponsesAuxDevis,
     relances,
     transferts,
+    transfertsDExports: [
+      {
+        fichier: CHEMINS.transfertDeLExport,
+        boite: 'envoi-commandes',
+        messageId: messageIdDuTransfertDeLExport(graine),
+        pieceJointe: FICHIER_DE_L_EXPORT_TRANSFERE,
+        attendu: { bons: bonsAttendus(modele) },
+      },
+    ],
     devis: [
       ...modele.devis.map((devis): DevisAttendu => ({
         fichier: CHEMINS.devis(devis.numero),

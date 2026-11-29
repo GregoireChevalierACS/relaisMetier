@@ -46,6 +46,7 @@ describe('lireLesBoites', () => {
           motDePasse: 'mot-de-passe',
         },
         accompagnement: null,
+        commandes: null,
         relances: false,
         smtp: null,
       },
@@ -104,7 +105,7 @@ describe('lireLesBoites', () => {
     ])('refuse de déposer les brouillons dans %s', (_cas, surcharge) => {
       const boite = { ...DEDIEE, accompagnement: { ...ACCOMPAGNEMENT, ...surcharge } };
       expect(lire([uneBoite(), boite])).toThrow(
-        'boites.1.accompagnement.brouillonsDans doit nommer une autre boîte décrite, sans accompagnement',
+        'boites.1.accompagnement.brouillonsDans doit nommer une autre boîte décrite, sans adresse dédiée',
       );
     });
 
@@ -123,6 +124,53 @@ describe('lireLesBoites', () => {
         accompagnement: { ...ACCOMPAGNEMENT, expediteursAutorises },
       };
       expect(lire([uneBoite(), boite])).toThrow(message);
+    });
+  });
+
+  describe('adresse dédiée aux commandes', () => {
+    const COMMANDES = {
+      brouillonsDans: 'devis',
+      expediteursAutorises: ['direction@atelier-thermique.test'],
+    };
+    const DEDIEE = uneBoite({
+      id: 'envoi-commandes',
+      adresse: 'envoi-commandes@atelier-thermique.test',
+      commandes: COMMANDES,
+    });
+    const AVEC_DEDIEE = { ...ENV, BOITE_ENVOI_COMMANDES_MOT_DE_PASSE: 'autre' };
+    const lire = (boites: unknown[]) => () => lireLesBoites(AVEC_DEDIEE, unFichier(boites));
+
+    it('lit la boîte des brouillons et les expéditeurs autorisés', () => {
+      expect(lire([uneBoite(), DEDIEE])()[1]?.commandes).toEqual(COMMANDES);
+    });
+
+    it('refuse de déposer ses brouillons dans une autre adresse dédiée', () => {
+      const devis = uneBoite({
+        id: 'envoi-devis',
+        adresse: 'envoi-devis@atelier-thermique.test',
+        accompagnement: COMMANDES,
+      });
+      const versLAutre = { ...DEDIEE, commandes: { ...COMMANDES, brouillonsDans: 'envoi-devis' } };
+      expect(() =>
+        lireLesBoites(
+          { ...AVEC_DEDIEE, BOITE_ENVOI_DEVIS_MOT_DE_PASSE: 'x' },
+          unFichier([uneBoite(), devis, versLAutre]),
+        ),
+      ).toThrow(
+        'boites.2.commandes.brouillonsDans doit nommer une autre boîte décrite, sans adresse dédiée',
+      );
+    });
+
+    it('refuse une adresse qui accompagne les devis et prépare les commandes à la fois', () => {
+      expect(lire([uneBoite(), { ...DEDIEE, accompagnement: COMMANDES }])).toThrow(
+        'boites.1.commandes ne peut accompagner les devis et préparer les commandes à la fois',
+      );
+    });
+
+    it('refuse les relances depuis l’adresse dédiée aux commandes', () => {
+      expect(lire([uneBoite(), { ...DEDIEE, relances: 'brouillon' }])).toThrow(
+        'boites.1.relances doit valoir false pour une adresse dédiée',
+      );
     });
   });
 

@@ -114,13 +114,23 @@ console.log(
   `✔ Le workflow « Relever les boîtes » est idempotent : ${JSON.stringify(premier)}, puis ${String(second.reduce((total, { nouveaux }) => total + nouveaux, 0))} nouveau.`,
 );
 
-// Après chaque relevé, le tri est appelé pour chaque boîte, et se dit désactivé sans clé.
+// Après chaque relevé, le tri est appelé pour chaque boîte. Sans clé, il se dit désactivé, sauf
+// pour l'adresse des commandes, qui n'en a pas besoin : l'export du jeu y donne ses bons.
 const tris = premiereExecution('POST /boites/:id/trier');
-if (tris.length !== boites.corps.length || tris.some(({ desactive }) => desactive !== true)) {
-  echouer(`le tri aurait dû être appelé et désactivé pour chaque boîte : ${JSON.stringify(tris)}`);
+const actifs = tris.filter(({ desactive }) => desactive !== true);
+if (
+  tris.length !== boites.corps.length ||
+  actifs.length !== 1 ||
+  actifs.some(
+    ({ brouillons, misDeCote, aRetenter }) => brouillons !== 1 || misDeCote + aRetenter !== 0,
+  )
+) {
+  echouer(
+    `le tri aurait dû être désactivé sans clé, sauf pour l'export des commandes : ${JSON.stringify(tris)}`,
+  );
 }
 console.log(
-  `✔ Le workflow appelle le tri après chaque relevé : désactivé sans clé d'API (${String(tris.length)} boîtes).`,
+  `✔ Le workflow appelle le tri après chaque relevé : désactivé sans clé d'API, sauf l'export des commandes, transformé en bons (${String(tris.length)} boîtes).`,
 );
 
 // Puis les relances : actives pour la boîte d'où partent les devis, désactivées ailleurs, en

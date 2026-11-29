@@ -1,0 +1,50 @@
+{
+  "export": {
+    "devis": {
+      "onglet": "Devis signés",
+      "entetes": [
+        "N° devis",
+        "Date du devis",
+        "Date de signature",
+        "Client",
+        "Courriel",
+        "Objet",
+        "Montant TTC"
+      ]
+    },
+    "lignes": {
+      "onglet": "Lignes",
+      "entetes": ["N° devis", "Référence", "Désignation", "Quantité", "Fournisseur"]
+    }
+  },
+  "fournisseurs": [
+    {
+      "code": "distritherm",
+      "nom": "Distri'Therm",
+      "courriel": "commandes@distritherm.test",
+      "gabarit": "gabarits/bon-de-commande-distritherm.xlsx",
+      "modele": "modeles/bon-de-commande-distritherm.json"
+    },
+    {
+      "code": "hydropieces",
+      "nom": "Hydro Pièces",
+      "courriel": "ventes@hydropieces.test",
+      "gabarit": "gabarits/bon-de-commande.xlsx",
+      "modele": "modeles/bon-de-commande.json"
+    },
+    {
+      "code": "granules",
+      "nom": "Granulés du Plateau",
+      "courriel": "contact@granules-plateau.test",
+      "gabarit": "gabarits/bon-de-commande.xlsx",
+      "modele": "modeles/bon-de-commande.json"
+    },
+    {
+      "code": "climouest",
+      "nom": "Clim'Ouest Négoce",
+      "courriel": "adv@climouest.test",
+      "gabarit": "gabarits/bon-de-commande.xlsx",
+      "modele": "modeles/bon-de-commande.json"
+    }
+  ]
+}

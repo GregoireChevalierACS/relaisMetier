@@ -8,6 +8,7 @@ import { err, heuresAvant, motifDeNonReponse, ok, type Result } from '@mailhelpe
 import { cleDeTraitement, etatInitial, type Traitement } from '@relaismetier/domain';
 
 import type { AccompagnementDesDevis, LectureDesDevis } from './accompagnement.js';
+import type { PreparationDesCommandes } from './commandes.js';
 import type { ExpediteurDeRelances, JournalDesTraitements } from './ports.js';
 
 /** Une boîte partagée de l'entreprise, avec ses trois accès (contrats tenus par mailHelper). */
@@ -30,6 +31,11 @@ export interface BoiteGeree {
    * au client par `envoi` (mode envoi, interrupteur ouvert).
    */
   readonly relances?: LectureDesDevis & { readonly envoi?: ExpediteurDeRelances };
+  /**
+   * Présent pour l'adresse dédiée aux commandes (phase 6) : ses courriels ne sont pas triés, mais
+   * transformés en bons de commande (l'export des devis signés joint), sans modèle de langage.
+   */
+  readonly commandes?: PreparationDesCommandes;
 }
 
 export interface DescriptionDeBoite {

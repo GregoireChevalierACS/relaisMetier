@@ -22,15 +22,15 @@ describe('genererLeJeu', async () => {
     expect(autre.get(FICHIER_DU_MANIFESTE)).not.toEqual(fichiers.get(FICHIER_DU_MANIFESTE));
   });
 
-  it('écrit 50 courriels reçus, 8 envois de devis, 4 réponses, 9 transferts, 8 devis, une variante, 2 exports et le manifeste', () => {
+  it('écrit 50 courriels reçus, 8 envois de devis, 4 réponses, 10 transferts, 8 devis, une variante, 2 exports et le manifeste', () => {
     expect([...fichiers.keys()].filter((c) => c.startsWith('courriels/'))).toHaveLength(50);
     expect([...fichiers.keys()].filter((c) => c.startsWith('envoyes/'))).toHaveLength(8);
     expect([...fichiers.keys()].filter((c) => c.startsWith('reponses/'))).toHaveLength(4);
-    expect([...fichiers.keys()].filter((c) => c.startsWith('transferts/'))).toHaveLength(9);
+    expect([...fichiers.keys()].filter((c) => c.startsWith('transferts/'))).toHaveLength(10);
     expect([...fichiers.keys()].filter((c) => c.endsWith('.pdf'))).toHaveLength(9);
     expect(fichiers.has(CHEMINS.devisSignes)).toBe(true);
     expect(fichiers.has(CHEMINS.contrats)).toBe(true);
-    expect(fichiers.size).toBe(83);
+    expect(fichiers.size).toBe(84);
   });
 
   it('écrit dans le manifeste l’empreinte de chaque autre fichier', () => {
@@ -145,6 +145,42 @@ describe('genererLeJeu', async () => {
     const jours = jeu.manifeste.relances.flatMap((relances) => relances.jours);
     expect(jours.filter((jour) => FERIES_2027.includes(jour))).toEqual([]);
     expect(jours.every((jour) => jour < '2027-05-01')).toBe(true);
+  });
+
+  it('transfère l’export des devis signés à envoi-commandes@, et attend un bon par fournisseur', () => {
+    const [transfert, ...autres] = jeu.manifeste.transfertsDExports;
+    expect(autres).toEqual([]);
+    const texte = fichiers.get(transfert?.fichier ?? '')?.toString() ?? '';
+    expect(texte).toContain('From: "Julien Mercier" <direction@atelier-thermique.test>');
+    expect(texte).toContain(`<${jeu.manifeste.boites['envoi-commandes']}>`);
+    expect(texte).toContain('filename="devis-signes.xlsx"');
+    // Le classeur joint est, octet pour octet, l'export des devis signés.
+    const base64 = /\r\n\r\n([A-Za-z0-9+/=\r\n]+)\r\n--[^\r\n]*--\r\n$/.exec(texte)?.[1] ?? '';
+    expect(
+      Buffer.from(base64.replace(/\r\n/g, ''), 'base64').equals(
+        fichiers.get(CHEMINS.devisSignes) ?? Buffer.alloc(0),
+      ),
+    ).toBe(true);
+    expect(
+      transfert?.attendu.bons.map(({ numero, fournisseur, a, articles }) => [
+        numero,
+        fournisseur,
+        a,
+        articles.map(({ reference, quantite }) => `${reference} × ${String(quantite)}`),
+      ]),
+    ).toEqual([
+      ['BC-2027-0001-1', 'distritherm', 'commandes@distritherm.test', ['DT-CHC-24 × 1']],
+      [
+        'BC-2027-0001-2',
+        'hydropieces',
+        'ventes@hydropieces.test',
+        ['HP-VEN-60 × 1', 'HP-RT-15 × 3'],
+      ],
+      ['BC-2027-0003-1', 'hydropieces', 'ventes@hydropieces.test', ['HP-RAD-1500 × 4']],
+      ['BC-2027-0005-1', 'hydropieces', 'ventes@hydropieces.test', ['HP-RAD-1500 × 4']],
+      ['BC-2027-0007-1', 'granules', 'contact@granules-plateau.test', ['GP-PG-9 × 1']],
+      ['BC-2027-0007-2', 'hydropieces', 'ventes@hydropieces.test', ['HP-CD-80 × 1']],
+    ]);
   });
 
   it('transfère chaque devis, et la variante, à envoi-devis@ depuis la direction, PDF joint', () => {

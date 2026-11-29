@@ -35,6 +35,7 @@ describe('migrations', () => {
     expect(await migrer(neuve.pool)).toEqual([]);
     expect(await tables(neuve)).toEqual([
       'alertes',
+      'commandes',
       'devis_envoyes',
       'messages_des_clients',
       'migrations',

@@ -122,6 +122,23 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
     descendre: 'DROP TABLE relances, messages_des_clients, devis_envoyes;',
   },
+  {
+    numero: 5,
+    nom: 'commandes',
+    // Un bon par numéro : la clé primaire départage deux préparations simultanées du même export.
+    monter: `
+      CREATE TABLE commandes (
+        numero       text PRIMARY KEY CHECK (numero <> ''),
+        boite        text NOT NULL,
+        devis        text NOT NULL,
+        fournisseur  text NOT NULL,
+        a            text NOT NULL,
+        preparee_le  timestamptz(3) NOT NULL
+      );
+      CREATE INDEX commandes_par_boite ON commandes (boite, preparee_le);
+    `,
+    descendre: 'DROP TABLE commandes;',
+  },
 ];
 
 /** Verrou consultatif pris par chaque migration : deux services qui démarrent ne migrent pas ensemble. */

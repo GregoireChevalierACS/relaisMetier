@@ -10,6 +10,7 @@
   "scripts": {
     "generer": "tsx src/cli/generer.ts",
     "charger": "tsx src/cli/charger.ts",
+    "gabarits": "tsx src/cli/gabarits.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

@@ -149,3 +149,33 @@ export interface RelanceAEnvoyer {
 export interface ExpediteurDeRelances {
   envoyer(relance: RelanceAEnvoyer): Promise<void>;
 }
+
+/** Un bon de commande préparé, en brouillon, pour un fournisseur. */
+export interface CommandePreparee {
+  /** « BC-2027-0001-2 » : unique, déduit du devis et du rang du fournisseur. */
+  readonly numero: string;
+  /** La boîte où le brouillon est déposé, d'où partira la commande. */
+  readonly boite: string;
+  readonly devis: string;
+  /** Code du fournisseur, tel que décrit dans config/commandes.json. */
+  readonly fournisseur: string;
+  readonly a: string;
+  readonly prepareeLe: number;
+}
+
+/**
+ * Les commandes préparées : ce qui garantit qu'un bon n'est préparé qu'une fois, même si l'export
+ * est transféré deux fois ou cumule les semaines. Contrat vérifié par
+ * `verifierLeContratDuJournalDesCommandes`, pour la doublure en mémoire comme pour PostgreSQL.
+ */
+export interface JournalDesCommandes {
+  /**
+   * Réserve un bon avant de le préparer. Vrai si cet appel l'obtient ; faux s'il l'était déjà.
+   * Atomique : de deux préparations simultanées, une seule obtient le bon.
+   */
+  reserverLaCommande(commande: CommandePreparee): Promise<boolean>;
+  /** Libère un bon dont la préparation a échoué : il sera retenté. */
+  libererLaCommande(numero: string): Promise<void>;
+  /** Les commandes de la boîte, de la plus ancienne à la plus récente. */
+  lireLesCommandes(boite: string): Promise<readonly CommandePreparee[]>;
+}

@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 
 import Anthropic from '@anthropic-ai/sdk';
+import { lecteurSources, ouvreurGabaritXlsx } from '@findandfill/adapters-fichiers';
 import { lecteurPdf } from '@findandfill/adapters-fichiers/pdf';
 import type { ModeleDeLecturePdf } from '@findandfill/domain';
 import { serve } from '@hono/node-server';
@@ -15,6 +16,7 @@ import {
   creerLeTri,
   creerLesCasDUsageDesBoites,
   type BoiteGeree,
+  type JournalDesCommandes,
   type Modeles,
 } from '@relaismetier/application';
 import pg from 'pg';
@@ -22,7 +24,12 @@ import pg from 'pg';
 import { lireLeCalendrier } from './calendrier.js';
 import { ConfigurationInvalide, lireLaConfiguration, type Configuration } from './configuration.js';
 import { lireLesBoites, type ConfigurationDeBoite } from './configurationDesBoites.js';
+import {
+  lireLaConfigurationDesCommandes,
+  type ConfigurationDesCommandes,
+} from './configurationDesCommandes.js';
 import { creerLeJournalDesAlertesPostgres } from './database/journalDesAlertesPostgres.js';
+import { creerLeJournalDesCommandesPostgres } from './database/journalDesCommandesPostgres.js';
 import { creerLeJournalDesRelancesPostgres } from './database/journalDesRelancesPostgres.js';
 import { creerLeJournalPostgres } from './database/journalPostgres.js';
 import { migrer } from './database/migrations.js';
@@ -50,6 +57,11 @@ const versLeDepositaire = ({ nom, adresse, imap }: ConfigurationDeBoite) =>
 interface Contexte {
   readonly toutes: readonly ConfigurationDeBoite[];
   readonly modeleDeDevis: () => ModeleDeLecturePdf;
+  /** Lue et vérifiée seulement si une boîte prépare des commandes. */
+  readonly commandes: () => ConfigurationDesCommandes;
+  readonly journalDesCommandes: JournalDesCommandes;
+  /** Fuseau de l'entreprise (calendrier) : la date écrite sur les bons. */
+  readonly fuseau: string;
   /** L'interrupteur : fermé, une boîte en mode envoi ne fait que des brouillons. */
   readonly envoiDesRelances: boolean;
   readonly signalerUnePanne: (erreur: unknown) => void;
@@ -77,9 +89,10 @@ function lEnvoi(
  */
 function versLaBoiteGeree(boite: ConfigurationDeBoite, contexte: Contexte): BoiteGeree {
   const { toutes, modeleDeDevis } = contexte;
-  const { id, adresse, parallelisme, imap, accompagnement, relances } = boite;
+  const { id, adresse, parallelisme, imap, accompagnement, commandes, relances } = boite;
   const connexion: ConnexionImap = imap;
   const destination = toutes.find(({ id: autre }) => autre === accompagnement?.brouillonsDans);
+  const pourLesBons = toutes.find(({ id: autre }) => autre === commandes?.brouillonsDans);
   return {
     id,
     adresse,
@@ -96,6 +109,20 @@ function versLaBoiteGeree(boite: ConfigurationDeBoite, contexte: Contexte): Boit
             expediteursAutorises: accompagnement.expediteursAutorises,
             lecteur: lecteurPdf,
             modele: modeleDeDevis(),
+          },
+        }),
+    ...(commandes === null || pourLesBons === undefined
+      ? {}
+      : {
+          commandes: {
+            depositaire: versLeDepositaire(pourLesBons),
+            boiteDesBrouillons: pourLesBons.id,
+            expediteursAutorises: commandes.expediteursAutorises,
+            ...contexte.commandes(),
+            lecteur: lecteurSources,
+            ouvreur: ouvreurGabaritXlsx,
+            fuseau: contexte.fuseau,
+            journal: contexte.journalDesCommandes,
           },
         }),
     // Les devis envoyés sont reconnus par la même lecture que les devis transférés.
@@ -144,10 +171,20 @@ async function demarrer(): Promise<void> {
   // Le modèle de lecture des devis n'est lu (et vérifié) que si une boîte en a besoin.
   let modeleDeDevis: ModeleDeLecturePdf | undefined;
   const lireLeModele = () => (modeleDeDevis ??= lireLeModeleDeDevis(process.env, lireUnFichier));
+  let configurationDesCommandes: ConfigurationDesCommandes | undefined;
+  const lesCommandes = () =>
+    (configurationDesCommandes ??= lireLaConfigurationDesCommandes(
+      process.env,
+      lireUnFichier,
+      (chemin) => readFileSync(chemin),
+    ));
   const boites = configurationDesBoites.map((boite) =>
     versLaBoiteGeree(boite, {
       toutes: configurationDesBoites,
       modeleDeDevis: lireLeModele,
+      commandes: lesCommandes,
+      journalDesCommandes: creerLeJournalDesCommandesPostgres(pool),
+      fuseau: calendrier.fuseau,
       envoiDesRelances: configuration.envoiDesRelances,
       signalerUnePanne,
     }),

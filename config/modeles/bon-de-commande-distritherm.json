@@ -1,0 +1,40 @@
+{
+  "nom": "Bon de commande Distri'Therm",
+  "parametres": ["commande", "date", "devis", "fournisseur"],
+  "champs": [
+    {
+      "id": "reference",
+      "nature": "parametre",
+      "parametre": "commande",
+      "cible": { "onglet": "Commande", "adresse": "C4" }
+    },
+    {
+      "id": "date",
+      "nature": "parametre",
+      "parametre": "date",
+      "cible": { "onglet": "Commande", "adresse": "C5" }
+    },
+    {
+      "id": "chantier",
+      "nature": "parametre",
+      "parametre": "devis",
+      "cible": { "onglet": "Commande", "adresse": "C6" }
+    }
+  ],
+  "tableaux": [
+    {
+      "id": "articles",
+      "source": "lignes",
+      "filtres": [
+        { "colonne": "N° devis", "operateur": "egal", "parametre": "devis" },
+        { "colonne": "Fournisseur", "operateur": "egal", "parametre": "fournisseur" }
+      ],
+      "cible": { "onglet": "Commande", "premiereLigne": 9, "derniereLigne": 23 },
+      "colonnes": [
+        { "colonne": "Référence", "type": "texte", "vers": "B" },
+        { "colonne": "Quantité", "type": "nombre", "vers": "C" },
+        { "colonne": "Désignation", "type": "texte", "vers": "D" }
+      ]
+    }
+  ]
+}

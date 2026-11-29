@@ -51,7 +51,7 @@ Toutes les variables sont décrites dans [.env.example](.env.example). `pnpm env
 
 Les boîtes partagées sont décrites dans [config/boites.json](config/boites.json) : identifiant, adresse, serveur IMAP, parallélisme. Ce fichier est versionné et ne contient aucun secret. Le mot de passe de chaque boîte vient de `.env` (`BOITE_<ID>_MOT_DE_PASSE`, par exemple `BOITE_DEVIS_MOT_DE_PASSE`).
 
-Le fichier fourni décrit les quatre boîtes de démonstration sur GreenMail. Chez un hébergeur réel, il faut `"port": 993`, `"securise": true` et un mot de passe d'application.
+Le fichier fourni décrit les cinq boîtes de démonstration sur GreenMail. Chez un hébergeur réel, il faut `"port": 993`, `"securise": true` et un mot de passe d'application.
 
 ### Tri et brouillons par Claude
 
@@ -73,6 +73,10 @@ Chaque devis PDF joint à un message du dossier « Envoyés » de `devis@` (`"re
 
 Après une période d'essai, une boîte peut envoyer ses relances elle-même : `"relances": "envoi"`, avec son serveur d'envoi (`"smtp": { "hote", "port", "securise" }`, mêmes identifiants qu'en IMAP). Elles partent alors les jours ouvrés de 9 h à 18 h, et leur copie est rangée dans « Envoyés ». Encore faut-il ouvrir l'**interrupteur** : `ENVOI_DES_RELANCES=actif` dans `.env`, puis `docker compose up -d service`. Coupé (`coupe`, la valeur par défaut), il ramène toutes les boîtes au brouillon : rien ne part sans relecture. Le journal du service dit au démarrage ce que fait chaque boîte.
 
+### Commandes fournisseurs
+
+Pour commander les articles des devis signés, transférez l'export Excel des devis signés du logiciel de devis à `envoi-commandes@` : chaque devis donne, dans `commandes@`, un bon de commande en brouillon par fournisseur, adressé au fournisseur, le bon rempli joint ([ADR 0009](docs/adr/0009-bons-de-commande.md)). La structure de l'export et les fournisseurs (nom tel que l'export l'écrit, adresse, gabarit, modèle de bon) sont décrits dans [config/commandes.json](config/commandes.json) ; les gabarits sont dans [config/gabarits/](config/gabarits/), les modèles dans [config/modeles/](config/modeles/). Un bon n'est jamais préparé deux fois, même si l'export est transféré de nouveau. Aucune clé d'API n'est nécessaire.
+
 ### Alertes
 
 Quand un workflow échoue, le workflow d'erreur « Alerter l'administrateur » écrit à `ADRESSE_DE_L_ADMINISTRATEUR`, au plus une fois par heure et par cause (le service décide, n8n envoie). Par défaut, les alertes partent par GreenMail vers une adresse fictive ; pour un vrai serveur, décommentez dans `.env` les variables `SMTP_*` de `.env.example`, puis relancez la pile : `n8n-init` réenregistre l'identifiant SMTP à chaque démarrage.
@@ -86,6 +90,7 @@ Toutes les données du projet sont fictives et générées par graine :
 ```sh
 pnpm generer:jeu --graine 42   # écrit donnees-synthetiques/ (courriels, devis PDF, réponses aux devis, exports Excel, attendus.json)
 pnpm jeu:charger               # vide les boîtes de GreenMail, y charge les courriels reçus et les devis envoyés
+pnpm generer:gabarits          # régénère les gabarits des bons de commande de config/gabarits/
 ```
 
 La même graine redonne exactement les mêmes fichiers. Les attendus de chaque fichier (catégorie d'un courriel, champs d'un devis, jours de relance…) sont dans `attendus.json`. Le détail est dans la [feuille de route](ROADMAP.md#phase-1--jeu-de-données-synthétique).

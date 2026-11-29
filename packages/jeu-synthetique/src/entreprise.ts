@@ -19,9 +19,11 @@ export const BOITES = {
   commandes: `commandes@${DOMAINE}`,
   /** Adresse dédiée : un devis PDF qu'on y transfère reçoit un brouillon d'accompagnement (phase 4). */
   'envoi-devis': `envoi-devis@${DOMAINE}`,
+  /** Adresse dédiée : l'export des devis signés qu'on y transfère donne les bons de commande (phase 6). */
+  'envoi-commandes': `envoi-commandes@${DOMAINE}`,
 } as const;
 
-/** Qui transfère les devis à l'adresse dédiée : la seule adresse dont elle accepte les envois. */
+/** Qui transfère devis et exports aux adresses dédiées : la seule adresse dont elles acceptent les envois. */
 export const DIRECTION = { nom: 'Julien Mercier', adresse: `direction@${DOMAINE}` } as const;
 
 export type Boite = keyof typeof BOITES;

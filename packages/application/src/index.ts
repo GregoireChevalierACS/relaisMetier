@@ -61,3 +61,11 @@ export type {
   RelanceFaite,
 } from './ports.js';
 export { regrouperLesDevisEnSuivi } from './devisEnSuivi.js';
+export {
+  preparerLesCommandes,
+  type DependancesDesCommandes,
+  type FournisseurConnu,
+  type PreparationDesCommandes,
+} from './commandes.js';
+export type { CommandePreparee, JournalDesCommandes } from './ports.js';
+export { decrireLErreurDeFormulaire, decrireLeChangement } from './erreursDeFormulaire.js';
