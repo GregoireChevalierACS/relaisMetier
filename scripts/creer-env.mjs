@@ -25,8 +25,12 @@ try {
   if (manquantes.length === 0) {
     console.log('.env existe déjà et est complet : rien à faire.');
   } else {
-    // Ajout en fin de fichier seulement : les lignes existantes restent intactes.
-    appendFileSync('.env', `\n${manquantes.map((nom) => `${nom}=${secret()}`).join('\n')}\n`);
+    // Ajout en fin de fichier seulement : les lignes existantes restent intactes. Chaque variable
+    // prend la ligne du modèle : sa valeur, ou un secret aléatoire si elle y est vide.
+    const lignes = new Map(
+      [...env.matchAll(/^([A-Z0-9_]+)=.*$/gm)].map(([ligne, nom]) => [nom, ligne]),
+    );
+    appendFileSync('.env', `\n${manquantes.map((nom) => lignes.get(nom)).join('\n')}\n`);
     console.log(`.env complété : ${manquantes.join(', ')}.`);
   }
 }
