@@ -54,8 +54,10 @@ export type {
   CleDeRelance,
   DevisEnSuivi,
   EnvoiDeDevis,
+  ExpediteurDeRelances,
   JournalDesRelances,
   MessageDUnClient,
+  RelanceAEnvoyer,
   RelanceFaite,
 } from './ports.js';
 export { regrouperLesDevisEnSuivi } from './devisEnSuivi.js';

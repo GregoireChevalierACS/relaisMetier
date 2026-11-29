@@ -52,5 +52,8 @@ console.log(`- ${String(manifeste.devis.length)} devis PDF, dont une mise en pag
 console.log(
   `- ${String(manifeste.envoyes.length)} envois de devis (devis@, dossier « Sent »), ${String(manifeste.transferts.length)} devis transférés à envoi-devis@`,
 );
+console.log(
+  `- ${String(manifeste.reponsesAuxDevis.length)} réponses de clients à leur devis, ${String(manifeste.relances.reduce((total, { jours }) => total + jours.length, 0))} relances attendues`,
+);
 console.log(`- 2 exports Excel (devis signés, contrats d'entretien)`);
 console.log(`- les attendus et les empreintes dans ${FICHIER_DU_MANIFESTE}`);

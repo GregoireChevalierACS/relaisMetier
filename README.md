@@ -69,7 +69,9 @@ Pour envoyer un devis, transférez son PDF à `envoi-devis@` : un brouillon adre
 
 ### Relances des devis
 
-Chaque devis PDF joint à un message du dossier « Envoyés » de `devis@` (`"relances": true` dans [config/boites.json](config/boites.json)) ouvre une séquence : sans réponse du client, un brouillon de relance est déposé dans `devis@` à J+3, J+10 puis J+21. Le premier message reçu de l'adresse du client après l'envoi arrête tout. Une relance qui tombe un week-end, un jour férié ou pendant une fermeture déclarée dans [config/calendrier.json](config/calendrier.json) part le premier jour ouvré suivant ([ADR 0008](docs/adr/0008-sequence-de-relance.md)). Les relances sont écrites d'avance, sans Claude : elles ne demandent pas de clé d'API.
+Chaque devis PDF joint à un message du dossier « Envoyés » de `devis@` (`"relances": "brouillon"` dans [config/boites.json](config/boites.json)) ouvre une séquence : sans réponse du client, un brouillon de relance est déposé dans `devis@` à J+3, J+10 puis J+21. Le premier message reçu de l'adresse du client après l'envoi arrête tout. Une relance qui tombe un week-end, un jour férié ou pendant une fermeture déclarée dans [config/calendrier.json](config/calendrier.json) part le premier jour ouvré suivant ([ADR 0008](docs/adr/0008-sequence-de-relance.md)). Les relances sont écrites d'avance, sans Claude : elles ne demandent pas de clé d'API.
+
+Après une période d'essai, une boîte peut envoyer ses relances elle-même : `"relances": "envoi"`, avec son serveur d'envoi (`"smtp": { "hote", "port", "securise" }`, mêmes identifiants qu'en IMAP). Elles partent alors les jours ouvrés de 9 h à 18 h, et leur copie est rangée dans « Envoyés ». Encore faut-il ouvrir l'**interrupteur** : `ENVOI_DES_RELANCES=actif` dans `.env`, puis `docker compose up -d service`. Coupé (`coupe`, la valeur par défaut), il ramène toutes les boîtes au brouillon : rien ne part sans relecture. Le journal du service dit au démarrage ce que fait chaque boîte.
 
 ### Alertes
 
@@ -82,11 +84,11 @@ Quand un workflow échoue, le workflow d'erreur « Alerter l'administrateur » �
 Toutes les données du projet sont fictives et générées par graine :
 
 ```sh
-pnpm generer:jeu --graine 42   # écrit donnees-synthetiques/ (courriels, devis PDF, exports Excel, attendus.json)
+pnpm generer:jeu --graine 42   # écrit donnees-synthetiques/ (courriels, devis PDF, réponses aux devis, exports Excel, attendus.json)
 pnpm jeu:charger               # vide les boîtes de GreenMail, y charge les courriels reçus et les devis envoyés
 ```
 
-La même graine redonne exactement les mêmes fichiers. Les attendus de chaque fichier (catégorie d'un courriel, champs d'un devis…) sont dans `attendus.json`. Le détail est dans la [feuille de route](ROADMAP.md#phase-1--jeu-de-données-synthétique).
+La même graine redonne exactement les mêmes fichiers. Les attendus de chaque fichier (catégorie d'un courriel, champs d'un devis, jours de relance…) sont dans `attendus.json`. Le détail est dans la [feuille de route](ROADMAP.md#phase-1--jeu-de-données-synthétique).
 
 ## Modifier un workflow
 

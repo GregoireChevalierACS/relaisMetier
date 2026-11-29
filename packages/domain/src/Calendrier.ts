@@ -28,6 +28,16 @@ const versMillisecondes = (jour: Jour): number => Date.parse(`${jour}T00:00:00Z`
 export const jourDans = (fuseau: string, instant: number): Jour =>
   new Intl.DateTimeFormat('sv-SE', { timeZone: fuseau }).format(instant);
 
+/** L'heure d'un instant dans un fuseau, de 0 à 23 : 8 h 30 UTC en hiver est 9 h à Paris. */
+export const heureDans = (fuseau: string, instant: number): number =>
+  Number(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: fuseau,
+      hour: '2-digit',
+      hourCycle: 'h23',
+    }).format(instant),
+  );
+
 // Créer un formateur coûte cher : celui des calculs de dates, très fréquents, est créé une fois.
 // Stryker disable next-line ObjectLiteral : sans fuseau, il prendrait celui de la machine, où
 // minuit UTC tombe le même jour à Paris comme en CI, mais pas à l'ouest de Greenwich.

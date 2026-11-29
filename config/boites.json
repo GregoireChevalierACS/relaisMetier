@@ -10,7 +10,8 @@
       "securise": false,
       "utilisateur": "devis@atelier-thermique.test"
     },
-    "relances": true
+    "relances": "brouillon",
+    "smtp": { "hote": "greenmail", "port": 3025, "securise": false }
   },
   {
     "id": "accueil",

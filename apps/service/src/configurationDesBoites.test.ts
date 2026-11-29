@@ -47,18 +47,33 @@ describe('lireLesBoites', () => {
         },
         accompagnement: null,
         relances: false,
+        smtp: null,
       },
     ]);
   });
 
   describe('relances', () => {
-    it('relance les devis envoyés de la boîte qui le demande', () => {
-      expect(lireLesBoites(ENV, unFichier([uneBoite({ relances: true })]))[0]?.relances).toBe(true);
+    const SMTP = { hote: 'greenmail', port: 3025, securise: false };
+
+    it('relance en brouillon les devis envoyés de la boîte qui le demande', () => {
+      const [boite] = lireLesBoites(ENV, unFichier([uneBoite({ relances: 'brouillon' })]));
+      expect(boite).toMatchObject({ relances: 'brouillon', smtp: null });
     });
 
-    it('refuse une valeur qui n’est pas un booléen', () => {
-      expect(() => lireLesBoites(ENV, unFichier([uneBoite({ relances: 'oui' })]))).toThrow(
-        'boites.0.relances doit valoir true ou false',
+    it('relance par envoi, avec le serveur SMTP de la boîte', () => {
+      const [boite] = lireLesBoites(ENV, unFichier([uneBoite({ relances: 'envoi', smtp: SMTP })]));
+      expect(boite).toMatchObject({ relances: 'envoi', smtp: SMTP });
+    });
+
+    it('exige le serveur SMTP en mode envoi', () => {
+      expect(() => lireLesBoites(ENV, unFichier([uneBoite({ relances: 'envoi' })]))).toThrow(
+        'boites.0.smtp est obligatoire pour envoyer les relances',
+      );
+    });
+
+    it.each([true, 'oui'])('refuse la valeur %j', (relances) => {
+      expect(() => lireLesBoites(ENV, unFichier([uneBoite({ relances })]))).toThrow(
+        'boites.0.relances doit valoir false, "brouillon" ou "envoi"',
       );
     });
   });
@@ -94,8 +109,8 @@ describe('lireLesBoites', () => {
     });
 
     it('refuse les relances depuis l’adresse dédiée', () => {
-      expect(lire([uneBoite(), { ...DEDIEE, relances: true }])).toThrow(
-        'boites.1.relances ne peut valoir true pour une adresse dédiée : relancez depuis brouillonsDans',
+      expect(lire([uneBoite(), { ...DEDIEE, relances: 'brouillon' }])).toThrow(
+        'boites.1.relances doit valoir false pour une adresse dédiée : relancez depuis brouillonsDans',
       );
     });
 

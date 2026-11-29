@@ -5,6 +5,7 @@ import {
   ajouterJours,
   dimancheDePaques,
   estOuvre,
+  heureDans,
   jourDans,
   joursFeries,
   premierJourOuvre,
@@ -40,6 +41,18 @@ describe('jourDans', () => {
     ['2027-07-01T22:30:00Z', 'UTC', '2027-07-01'],
   ])('%s, dans le fuseau %s, est le %s', (instant, fuseau, attendu) => {
     expect(jourDans(fuseau, Date.parse(instant))).toBe(attendu);
+  });
+});
+
+describe('heureDans', () => {
+  it.each([
+    ['2027-02-09T07:59:00Z', 'Europe/Paris', 8],
+    ['2027-02-09T08:00:00Z', 'Europe/Paris', 9],
+    ['2027-07-01T07:00:00Z', 'Europe/Paris', 9],
+    ['2027-02-09T23:30:00Z', 'Europe/Paris', 0],
+    ['2027-02-09T23:30:00Z', 'UTC', 23],
+  ])('%s, dans le fuseau %s, est %i h', (instant, fuseau, attendu) => {
+    expect(heureDans(fuseau, Date.parse(instant))).toBe(attendu);
   });
 });
 

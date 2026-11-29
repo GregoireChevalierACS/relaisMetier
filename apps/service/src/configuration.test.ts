@@ -20,7 +20,17 @@ describe('lireLaConfiguration', () => {
       claude: null,
       fichierDesReponsesFrequentes: 'config/reponses-frequentes.md',
       alertes: { a: 'admin@atelier-thermique.test', de: 'alertes@atelier-thermique.test' },
+      envoiDesRelances: false,
     });
+  });
+
+  it('n’ouvre l’interrupteur des relances que sur « actif »', () => {
+    expect(lireLaConfiguration({ ...ENV, ENVOI_DES_RELANCES: 'actif' }).envoiDesRelances).toBe(
+      true,
+    );
+    expect(lireLaConfiguration({ ...ENV, ENVOI_DES_RELANCES: 'coupe' }).envoiDesRelances).toBe(
+      false,
+    );
   });
 
   it('désactive le tri sans clé d’API, ou avec une clé vide', () => {
@@ -82,6 +92,11 @@ describe('lireLaConfiguration', () => {
       'administrateur sans adresse valide',
       { ...ENV, ADRESSE_DE_L_ADMINISTRATEUR: 'admin' },
       'ADRESSE_DE_L_ADMINISTRATEUR doit être une adresse',
+    ],
+    [
+      'interrupteur mal écrit',
+      { ...ENV, ENVOI_DES_RELANCES: 'Actif' },
+      'ENVOI_DES_RELANCES doit valoir actif ou coupe',
     ],
   ])('refuse un %s', (_cas, env, message) => {
     expect(() => lireLaConfiguration(env)).toThrow(ConfigurationInvalide);

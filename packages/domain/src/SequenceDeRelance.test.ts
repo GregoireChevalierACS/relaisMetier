@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { ajouterJours, estOuvre, jourDans, type Calendrier } from './Calendrier.js';
 import {
   ECART_MINIMAL_EN_JOURS,
+  envoiPossible,
+  HEURES_D_ENVOI,
   relanceDue,
   RELANCES,
   sequenceDeRelance,
@@ -159,6 +161,23 @@ describe('relanceDue', () => {
     { kind: 'terminee', raison: 'relances-epuisees' },
   ])('ne demande rien pour une séquence %j', (sequence) => {
     expect(relanceDue(sequence, '2030-01-01')).toBeNull();
+  });
+});
+
+describe('envoiPossible', () => {
+  const conges: Calendrier = { ...PARIS, absences: [{ du: '2027-02-15', au: '2027-02-19' }] };
+
+  it.each([
+    ['à 8 h 59, un mardi', '2027-02-09T07:59:59Z', PARIS, false],
+    ['à 9 h, un mardi', '2027-02-09T08:00:00Z', PARIS, true],
+    ['à 17 h 59, un mardi', '2027-02-09T16:59:59Z', PARIS, true],
+    ['à 18 h, un mardi', '2027-02-09T17:00:00Z', PARIS, false],
+    ['à 10 h, un samedi', '2027-02-13T09:00:00Z', PARIS, false],
+    ['à 10 h, l’Ascension', '2027-05-06T08:00:00Z', PARIS, false],
+    ['à 10 h, pendant une absence', '2027-02-16T09:00:00Z', conges, false],
+  ])('%s : %s', (_cas, instant, calendrier, attendu) => {
+    expect(HEURES_D_ENVOI).toEqual({ de: 9, a: 18 });
+    expect(envoiPossible(Date.parse(instant), calendrier)).toBe(attendu);
   });
 });
 

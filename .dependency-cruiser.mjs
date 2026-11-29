@@ -75,6 +75,14 @@ export default {
       to: { path: 'node_modules/imapflow/', dependencyTypesNot: ['type-only'] },
     },
     {
+      name: 'smtp-confine',
+      comment:
+        "Seul l'adapter smtp envoie des courriels, et seulement des relances. mailHelper compose ses brouillons avec nodemailer, sans jamais rien envoyer.",
+      severity: 'error',
+      from: { path: '^(packages|apps)/', pathNot: '^apps/service/src/(smtp/|main\\.ts$)' },
+      to: { path: 'node_modules/nodemailer/', dependencyTypesNot: ['type-only'] },
+    },
+    {
       name: 'base-de-donnees-confinee',
       comment: "Seul l'adapter database touche PostgreSQL.",
       severity: 'error',

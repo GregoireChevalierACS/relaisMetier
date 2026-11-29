@@ -25,10 +25,16 @@ export interface ConfigurationDeBoite {
     readonly expediteursAutorises: readonly string[];
   } | null;
   /**
-   * Vrai pour la boîte d'où partent les devis : les devis PDF de ses « Envoyés » sont relancés,
-   * en brouillon, tant que le client ne répond pas.
+   * Pour la boîte d'où partent les devis : les devis PDF de ses « Envoyés » sont relancés tant
+   * que le client ne répond pas, en brouillon ou par envoi (interrupteur ouvert). false sinon.
    */
-  readonly relances: boolean;
+  readonly relances: false | 'brouillon' | 'envoi';
+  /** Serveur d'envoi, avec les identifiants de la boîte : exigé en mode envoi. */
+  readonly smtp: {
+    readonly hote: string;
+    readonly port: number;
+    readonly securise: boolean;
+  } | null;
 }
 
 export const FICHIER_DES_BOITES_PAR_DEFAUT = 'config/boites.json';
@@ -62,7 +68,19 @@ const schemaDeBoite = z.strictObject({
     })
     .nullable()
     .default(null),
-  relances: z.boolean({ error: 'doit valoir true ou false' }).default(false),
+  relances: z
+    .union([z.literal(false), z.literal('brouillon'), z.literal('envoi')], {
+      error: 'doit valoir false, "brouillon" ou "envoi"',
+    })
+    .default(false),
+  smtp: z
+    .strictObject({
+      hote: z.string().min(1, { error: 'est obligatoire' }),
+      port: z.number({ error: 'doit être un nombre' }).int().min(1).max(65535),
+      securise: z.boolean({ error: 'doit valoir true ou false' }),
+    })
+    .nullable()
+    .default(null),
 });
 
 const schemaDesBoites = z
@@ -86,12 +104,19 @@ const schemaDesBoites = z
   })
   .superRefine((boites, contexte) => {
     // L'adresse dédiée n'envoie rien elle-même : ses devis partent de la boîte des brouillons.
-    for (const [index, { accompagnement, relances }] of boites.entries()) {
-      if (accompagnement !== null && relances) {
+    for (const [index, { accompagnement, relances, smtp }] of boites.entries()) {
+      if (accompagnement !== null && relances !== false) {
         contexte.addIssue({
           code: 'custom',
           path: [index, 'relances'],
-          message: 'ne peut valoir true pour une adresse dédiée : relancez depuis brouillonsDans',
+          message: 'doit valoir false pour une adresse dédiée : relancez depuis brouillonsDans',
+        });
+      }
+      if (relances === 'envoi' && smtp === null) {
+        contexte.addIssue({
+          code: 'custom',
+          path: [index, 'smtp'],
+          message: 'est obligatoire pour envoyer les relances',
         });
       }
     }

@@ -24,11 +24,20 @@ Un devis resté sans réponse doit être relancé trois fois, à J+3, J+10 et J+
 - **Une relance est réservée avant d'être déposée**, par l'insertion de sa ligne (boîte, devis, rang) : la clé primaire départage deux relèves simultanées sans verrou (concurrence optimiste). Un dépôt qui échoue libère la réservation, et la relance est retentée à la relève suivante. Si le service s'arrête entre la réservation et le dépôt, la relance est perdue plutôt que doublée : un client relancé deux fois coûte plus cher qu'une relance manquée.
 - **Le texte des relances est écrit d'avance**, sans modèle de langage : il ne dit que ce que dit le devis (numéro, date, objet, validité). La troisième annonce qu'elle est la dernière, et propose un nouveau devis si celui-ci n'est plus valable.
 
+### Mode envoi (même phase, troisième volet)
+
+- **Le brouillon reste la règle.** Une boîte envoie elle-même ses relances seulement si elle le demande (`"relances": "envoi"`, avec son serveur SMTP) **et** si l'interrupteur `ENVOI_DES_RELANCES` est ouvert (`actif`). Coupé, la valeur par défaut, il ramène toutes les boîtes au brouillon ; une valeur mal écrite empêche le service de démarrer plutôt que d'ouvrir l'interrupteur. Les relances sont le seul envoi automatique du projet : jamais une réponse à un client.
+- **Une relance envoyée part un jour ouvré, de 9 h à 18 h**, heure de l'entreprise (`envoiPossible`). Due plus tôt, elle est différée sans être réservée, et part à la première relève dans ces heures. Un brouillon, relu avant d'être envoyé, peut être déposé à toute heure.
+- **Le message est composé une fois**, envoyé par SMTP avec les identifiants de la boîte, puis le même, Message-ID compris, est rangé, déjà lu, dans « Envoyés » : l'utilisateur y retrouve chaque relance partie. Sans PDF joint, cette copie n'ouvre aucune séquence. Si la copie échoue, la panne est signalée mais la relance reste faite : elle est partie, elle ne doit pas repartir.
+- **Seul l'adapter SMTP envoie** (règle `smtp-confine`) ; mailHelper n'utilise nodemailer que pour composer ses brouillons.
+
 ## Alternatives écartées
 
 - **Une machine à états stockée** (« relance 1 faite », « en attente de la 2 »…) mise à jour à chaque relevé : deux relevés simultanés ou un fait arrivé en retard la rendraient fausse, et il faudrait la réparer à la main.
 - **Rattraper en sautant les relances en retard** (ne faire que la plus récente échue) : plus court, mais le client recevrait « dernière relance » sans avoir eu la première.
 - **Échéances en jours ouvrés** (J+3 ouvrés) : plus difficile à expliquer à l'utilisateur. Les échéances restent en jours calendaires, seul le jour d'envoi est décalé.
 - **Lire les destinataires du message envoyé** : il aurait fallu les ajouter au `Courriel` de mailHelper, sans dire si le PDF joint est un devis ni lequel.
+- **Faire envoyer les relances par n8n** (nœud Email, comme les alertes) : le service ne saurait plus si la relance est partie, et la copie dans « Envoyés » demanderait un second nœud.
+- **Un interrupteur en base ou dans n8n**, basculable sans redémarrage : un redémarrage du service prend quelques secondes, et une variable d'environnement ne se modifie pas par erreur depuis une interface.
 - **Rédiger les relances avec Claude** : un coût à chaque relance, pour un texte qui ne doit rien inventer.
 - **Une bibliothèque de dates** (date-fns, Temporal en polyfill) : le domaine resterait pur, mais pour quatre fonctions, une dépendance de plus à suivre.

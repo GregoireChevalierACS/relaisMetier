@@ -22,14 +22,15 @@ describe('genererLeJeu', async () => {
     expect(autre.get(FICHIER_DU_MANIFESTE)).not.toEqual(fichiers.get(FICHIER_DU_MANIFESTE));
   });
 
-  it('écrit 50 courriels reçus, 8 envois de devis, 9 transferts, 8 devis, une variante, 2 exports et le manifeste', () => {
+  it('écrit 50 courriels reçus, 8 envois de devis, 4 réponses, 9 transferts, 8 devis, une variante, 2 exports et le manifeste', () => {
     expect([...fichiers.keys()].filter((c) => c.startsWith('courriels/'))).toHaveLength(50);
     expect([...fichiers.keys()].filter((c) => c.startsWith('envoyes/'))).toHaveLength(8);
+    expect([...fichiers.keys()].filter((c) => c.startsWith('reponses/'))).toHaveLength(4);
     expect([...fichiers.keys()].filter((c) => c.startsWith('transferts/'))).toHaveLength(9);
     expect([...fichiers.keys()].filter((c) => c.endsWith('.pdf'))).toHaveLength(9);
     expect(fichiers.has(CHEMINS.devisSignes)).toBe(true);
     expect(fichiers.has(CHEMINS.contrats)).toBe(true);
-    expect(fichiers.size).toBe(79);
+    expect(fichiers.size).toBe(83);
   });
 
   it('écrit dans le manifeste l’empreinte de chaque autre fichier', () => {
@@ -92,6 +93,58 @@ describe('genererLeJeu', async () => {
       expect(texte).toContain(`filename="${envoi.devis}.pdf"`);
       expect(envoi.envoyeLe < jeu.manifeste.jourDeReference).toBe(true);
     }
+  });
+
+  it('fait répondre le client de chaque devis signé, le jour de la signature, au message d’envoi', () => {
+    const { reponsesAuxDevis, envoyes, exports } = jeu.manifeste;
+    expect(reponsesAuxDevis.map(({ devis, recueLe }) => [devis, recueLe.slice(0, 10)])).toEqual(
+      exports.devisSignes.attendu.map(({ numero, dateDeSignature }) => [numero, dateDeSignature]),
+    );
+    for (const reponse of reponsesAuxDevis) {
+      const envoi = envoyes.find(({ devis }) => devis === reponse.devis);
+      expect(reponse.de).toBe(envoi?.destinataire);
+      const texte = fichiers.get(reponse.fichier)?.toString() ?? '';
+      expect(texte).toContain(`Message-ID: ${reponse.messageId}`);
+      expect(texte).toContain(`<${reponse.de}>`);
+      expect(texte).toContain(`In-Reply-To: ${envoi?.messageId ?? ''}`);
+      expect(reponse.recueLe > (envoi?.envoyeLe ?? '')).toBe(true);
+    }
+  });
+
+  it('attend trois relances pour chaque devis sans réponse, et aucune après la réponse', () => {
+    expect(jeu.manifeste.relances.map(({ devis, a, jours }) => ({ devis, a, jours }))).toEqual([
+      { devis: 'D-2027-0001', a: 'claire.girard@exemple.test', jours: ['2027-02-04'] },
+      {
+        devis: 'D-2027-0002',
+        a: 'nicolas.girard@exemple.test',
+        jours: ['2027-02-08', '2027-02-15', '2027-02-25'],
+      },
+      { devis: 'D-2027-0003', a: 'pierre.fournier@courriel.test', jours: ['2027-02-10'] },
+      {
+        devis: 'D-2027-0004',
+        a: 'camille.martin@messagerie.test',
+        jours: ['2027-02-15', '2027-02-22', '2027-03-03'],
+      },
+      { devis: 'D-2027-0005', a: 'jean.laurent@exemple.test', jours: [] },
+      {
+        devis: 'D-2027-0006',
+        a: 'camille.robert@exemple.test',
+        jours: ['2027-02-19', '2027-02-26', '2027-03-09'],
+      },
+      { devis: 'D-2027-0007', a: 'marie.bonnet@messagerie.test', jours: ['2027-02-22'] },
+      {
+        devis: 'D-2027-0008',
+        a: 'julien.girard@messagerie.test',
+        jours: ['2027-02-25', '2027-03-04', '2027-03-15'],
+      },
+    ]);
+  });
+
+  it('ne place aucune relance attendue un jour férié, que le calcul du jeu ignore', () => {
+    const FERIES_2027 = ['2027-01-01', '2027-03-29', '2027-05-01', '2027-05-06', '2027-05-08'];
+    const jours = jeu.manifeste.relances.flatMap((relances) => relances.jours);
+    expect(jours.filter((jour) => FERIES_2027.includes(jour))).toEqual([]);
+    expect(jours.every((jour) => jour < '2027-05-01')).toBe(true);
   });
 
   it('transfère chaque devis, et la variante, à envoi-devis@ depuis la direction, PDF joint', () => {
