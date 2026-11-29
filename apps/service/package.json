@@ -10,7 +10,7 @@
     "evaluer": "tsx --conditions=source src/evaluation/evaluer.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.10.0",
+    "@anthropic-ai/sdk": "1.14.0",
     "@findandfill/adapters-fichiers": "workspace:*",
     "@findandfill/application": "workspace:*",
     "@findandfill/domain": "workspace:*",
@@ -21,7 +21,7 @@
     "@mailhelper/messagerie": "workspace:*",
     "@relaismetier/application": "workspace:*",
     "@relaismetier/domain": "workspace:*",
-    "hono": "4.13.19",
+    "hono": "4.13.22",
     "imapflow": "2.12.2",
     "nodemailer": "10.6.1",
     "pg": "8.23.1",
@@ -30,13 +30,13 @@
   "devDependencies": {
     "@relaismetier/jeu-synthetique": "workspace:*",
     "@types/mailparser": "3.9.0",
-    "@types/node": "24.19.2",
+    "@types/node": "24.19.4",
     "@types/nodemailer": "8.0.2",
     "@types/pg": "8.23.1",
     "exceljs": "4.4.0",
     "mailparser": "3.15.0",
     "tsdown": "0.23.7",
     "tsx": "4.23.15",
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   }
 }
