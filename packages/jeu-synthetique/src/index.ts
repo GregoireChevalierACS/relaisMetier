@@ -30,6 +30,8 @@ export {
   type FichierGenere,
   type Jeu,
   type Manifeste,
+  type RelancesAttendues,
+  type ReponseAttendue,
   type TransfertAttendu,
 } from './jeu.js';
 export type { Aide, ContratDEntretien, Devis, DevisSigne, LigneDeDevis } from './modele.js';

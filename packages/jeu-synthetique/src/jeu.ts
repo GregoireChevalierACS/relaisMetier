@@ -9,6 +9,12 @@ import { instantDEnvoi, messageIdDEnvoi, versEmlDEnvoi } from './envoyes.js';
 import { exporterLesContrats, exporterLesDevisSignes, ONGLETS } from './excel.js';
 import { genererLeModele, type ContratDEntretien, type Devis, type DevisSigne } from './modele.js';
 import { genererLeDevisPdf } from './pdf.js';
+import {
+  instantDeLaReponse,
+  joursDeRelance,
+  messageIdDeReponse,
+  versEmlDeReponse,
+} from './reponses.js';
 import { messageIdDeTransfert, versEmlDeTransfert } from './transferts.js';
 
 export const GRAINE_PAR_DEFAUT = 42;
@@ -21,6 +27,7 @@ export const CHEMINS = {
   devis: (numero: string): string => `devis/${numero}.pdf`,
   variante: (numero: string): string => `devis/variantes/${numero}--mise-en-page-modifiee.pdf`,
   envoi: (numero: string): string => `envoyes/devis/${numero}.eml`,
+  reponse: (numero: string): string => `reponses/devis/${numero}.eml`,
   transfert: (fichier: string): string => `transferts/${fichier.replace(/.pdf$/, '')}.eml`,
   devisSignes: 'exports/devis-signes.xlsx',
   contrats: 'exports/contrats-entretien.xlsx',
@@ -43,6 +50,28 @@ export interface EnvoiAttendu {
   readonly destinataire: string;
   /** Instant d'envoi, ISO 8601 UTC. */
   readonly envoyeLe: string;
+}
+
+/** La réponse d'un client à son devis, reçue dans devis@ : elle arrête ses relances. */
+export interface ReponseAttendue {
+  readonly fichier: string;
+  readonly boite: 'devis';
+  readonly messageId: string;
+  readonly devis: string;
+  readonly de: string;
+  /** Instant de réception, ISO 8601 UTC. */
+  readonly recueLe: string;
+}
+
+/**
+ * Les relances d'un devis, un relevé par jour en semaine : les jours où chacune doit être faite,
+ * en brouillon dans devis@ ou envoyée au client, jusqu'à la réponse du client.
+ */
+export interface RelancesAttendues {
+  readonly devis: string;
+  readonly boite: 'devis';
+  readonly a: string;
+  readonly jours: readonly string[];
 }
 
 /**
@@ -85,6 +114,8 @@ export interface Manifeste {
   readonly boites: typeof BOITES;
   readonly courriels: readonly CourrielAttendu[];
   readonly envoyes: readonly EnvoiAttendu[];
+  readonly reponsesAuxDevis: readonly ReponseAttendue[];
+  readonly relances: readonly RelancesAttendues[];
   readonly transferts: readonly TransfertAttendu[];
   readonly devis: readonly DevisAttendu[];
   readonly exports: {
@@ -128,6 +159,8 @@ export async function genererLeJeu(graine: number): Promise<Jeu> {
     contenu: versEml(graine, courriel),
   }));
   const transferts: TransfertAttendu[] = [];
+  const reponsesAuxDevis: ReponseAttendue[] = [];
+  const relances: RelancesAttendues[] = [];
   const transferer = (devis: Devis, pdf: Buffer, attendu: TransfertAttendu['attendu']) => {
     const pieceJointe = 'refus' in attendu ? `${devis.numero}-v2.pdf` : `${devis.numero}.pdf`;
     const chemin = CHEMINS.transfert(pieceJointe);
@@ -147,6 +180,27 @@ export async function genererLeJeu(graine: number): Promise<Jeu> {
       { chemin: CHEMINS.devis(devis.numero), contenu: pdf },
       { chemin: CHEMINS.envoi(devis.numero), contenu: versEmlDEnvoi(graine, devis, pdf) },
     );
+    const signe = modele.devisSignes.find(({ numero }) => numero === devis.numero) ?? null;
+    if (signe !== null) {
+      fichiers.push({
+        chemin: CHEMINS.reponse(devis.numero),
+        contenu: versEmlDeReponse(graine, devis, signe),
+      });
+      reponsesAuxDevis.push({
+        fichier: CHEMINS.reponse(devis.numero),
+        boite: 'devis',
+        messageId: messageIdDeReponse(graine, devis.numero),
+        devis: devis.numero,
+        de: devis.client.courriel,
+        recueLe: new Date(instantDeLaReponse(signe)).toISOString(),
+      });
+    }
+    relances.push({
+      devis: devis.numero,
+      boite: 'devis',
+      a: devis.client.courriel,
+      jours: joursDeRelance(devis, signe),
+    });
     transferer(devis, pdf, {
       brouillon: { boite: 'devis', a: devis.client.courriel, pieceJointe: `${devis.numero}.pdf` },
     });
@@ -181,6 +235,8 @@ export async function genererLeJeu(graine: number): Promise<Jeu> {
       destinataire: devis.client.courriel,
       envoyeLe: new Date(instantDEnvoi(devis)).toISOString(),
     })),
+    reponsesAuxDevis,
+    relances,
     transferts,
     devis: [
       ...modele.devis.map((devis): DevisAttendu => ({

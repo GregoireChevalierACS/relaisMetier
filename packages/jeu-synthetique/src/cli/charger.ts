@@ -1,5 +1,6 @@
 // Charge le jeu dans les boîtes du serveur de test GreenMail : pour chaque boîte, la boîte de
-// réception reçoit ses courriels (et, pour envoi-devis@, les devis transférés), et le dossier
+// réception reçoit ses courriels (pour envoi-devis@, les devis transférés ; pour devis@, les
+// réponses des clients à leur devis), et le dossier
 // « Sent » les devis envoyés (IMAP APPEND), avec
 // leur date d'origine. Chaque dossier est vidé avant : relancer la commande redonne exactement
 // le même état.
@@ -31,6 +32,7 @@ const manifeste = z
   .object({
     courriels: z.array(schemaDeMessage),
     transferts: z.array(schemaDeMessage),
+    reponsesAuxDevis: z.array(schemaDeMessage),
     envoyes: z.array(schemaDeMessage),
   })
   .parse(JSON.parse(await readFile(join(dossier, FICHIER_DU_MANIFESTE), 'utf8')));
@@ -87,7 +89,11 @@ for (const boite of NOMS_DE_BOITES) {
   const adresse = BOITES[boite];
   const fichiersDe = (messages: readonly z.infer<typeof schemaDeMessage>[]) =>
     messages.filter((message) => message.boite === boite).map(({ fichier }) => fichier);
-  const recus = fichiersDe([...manifeste.courriels, ...manifeste.transferts]);
+  const recus = fichiersDe([
+    ...manifeste.courriels,
+    ...manifeste.transferts,
+    ...manifeste.reponsesAuxDevis,
+  ]);
   const envoyes = fichiersDe(manifeste.envoyes);
 
   const client = await connecter(adresse);
