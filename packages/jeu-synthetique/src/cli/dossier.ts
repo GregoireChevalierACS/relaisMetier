@@ -12,3 +12,8 @@ export const DOSSIER_PAR_DEFAUT = fileURLToPath(
  */
 export const resoudre = (chemin: string): string =>
   resolve(process.env['INIT_CWD'] ?? process.cwd(), chemin);
+
+/** Dossier des gabarits des bons de commande, versionnés avec la configuration du service. */
+export const DOSSIER_DES_GABARITS = fileURLToPath(
+  new URL('../../../../config/gabarits', import.meta.url),
+);

@@ -21,7 +21,7 @@ export const ONGLETS = {
 const versDate = (iso: string): Date => new Date(depuisIso(iso));
 const versEuros = (centimes: number): number => centimes / 100;
 
-function nouveauClasseur(): ExcelJS.Workbook {
+export function nouveauClasseur(): ExcelJS.Workbook {
   const classeur = new ExcelJS.Workbook();
   classeur.creator = ENTREPRISE.nom;
   classeur.lastModifiedBy = ENTREPRISE.nom;
@@ -51,7 +51,7 @@ function ajouterOnglet(
 }
 
 /** Réécrit l'archive avec des dates figées et ses fichiers dans un ordre stable. */
-async function normaliser(brut: ExcelJS.Buffer): Promise<Buffer> {
+export async function normaliser(brut: ExcelJS.Buffer): Promise<Buffer> {
   const source = await JSZip.loadAsync(brut);
   const cible = new JSZip();
   // [Content_Types].xml doit rester en tête de l'archive.
