@@ -15,6 +15,11 @@ export interface Configuration {
   readonly fichierDesReponsesFrequentes: string;
   /** Destinataire et expéditeur des alertes envoyées quand un workflow échoue. */
   readonly alertes: { readonly a: string; readonly de: string };
+  /**
+   * L'interrupteur qui coupe tout envoi automatique : fermé, les boîtes en mode envoi ne font que
+   * des brouillons. Fermé par défaut.
+   */
+  readonly envoiDesRelances: boolean;
 }
 
 const LONGUEUR_MINIMALE_DU_SECRET = 32;
@@ -58,6 +63,10 @@ const schema = z.object({
   EXPEDITEUR_DES_ALERTES: z
     .email({ error: 'doit être une adresse de courriel' })
     .default('alertes@atelier-thermique.test'),
+  // Seulement ces deux valeurs : une faute de frappe ne doit jamais ouvrir l'interrupteur.
+  ENVOI_DES_RELANCES: z
+    .enum(['actif', 'coupe'], { error: 'doit valoir actif ou coupe' })
+    .default('coupe'),
 });
 
 export class ConfigurationInvalide extends Error {
@@ -90,5 +99,6 @@ export function lireLaConfiguration(
         : { cleDApi, modeleDeTri: data.MODELE_DE_TRI, modeleDeRedaction: data.MODELE_DE_REDACTION },
     fichierDesReponsesFrequentes: data.FICHIER_DES_REPONSES_FREQUENTES,
     alertes: { a: data.ADRESSE_DE_L_ADMINISTRATEUR, de: data.EXPEDITEUR_DES_ALERTES },
+    envoiDesRelances: data.ENVOI_DES_RELANCES === 'actif',
   };
 }

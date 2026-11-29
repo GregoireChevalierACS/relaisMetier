@@ -27,12 +27,14 @@ import { creerLeJournalDesRelancesPostgres } from './database/journalDesRelances
 import { creerLeJournalPostgres } from './database/journalPostgres.js';
 import { migrer } from './database/migrations.js';
 import { creerLApplication } from './http/application.js';
+import { creerLaCopieDansLesEnvoyes } from './imap/copieDansLesEnvoyes.js';
 import {
   creerLeRedacteurClaude,
   creerLeRedacteurDAccompagnementClaude,
   creerLeTrieurClaude,
 } from './llm/modelesClaude.js';
 import { lireLeModeleDeDevis } from './modeleDeDevis.js';
+import { creerLExpediteurSmtp } from './smtp/expediteurSmtp.js';
 
 const horlogeSysteme: Horloge = {
   maintenant() {
@@ -45,15 +47,36 @@ const horlogeSysteme: Horloge = {
 const versLeDepositaire = ({ nom, adresse, imap }: ConfigurationDeBoite) =>
   creerLeDepositaireImap({ connexion: imap, expediteur: { nom, adresse } });
 
+interface Contexte {
+  readonly toutes: readonly ConfigurationDeBoite[];
+  readonly modeleDeDevis: () => ModeleDeLecturePdf;
+  /** L'interrupteur : fermé, une boîte en mode envoi ne fait que des brouillons. */
+  readonly envoiDesRelances: boolean;
+  readonly signalerUnePanne: (erreur: unknown) => void;
+}
+
+/** L'expéditeur des relances, seulement pour une boîte en mode envoi, interrupteur ouvert. */
+function lEnvoi(
+  { nom, adresse, imap, relances, smtp }: ConfigurationDeBoite,
+  { envoiDesRelances, signalerUnePanne }: Contexte,
+) {
+  if (relances !== 'envoi' || smtp === null || !envoiDesRelances) return {};
+  return {
+    envoi: creerLExpediteurSmtp({
+      serveur: { ...smtp, utilisateur: imap.utilisateur, motDePasse: imap.motDePasse },
+      expediteur: { nom, adresse },
+      copierDansLesEnvoyes: creerLaCopieDansLesEnvoyes(imap),
+      signalerUnePanne,
+    }),
+  };
+}
+
 /**
  * La boîte et ses accès. L'adresse dédiée aux devis dépose ses brouillons dans une autre boîte
  * (devis@) : le client reçoit le devis de l'adresse qui suivra ses relances.
  */
-function versLaBoiteGeree(
-  boite: ConfigurationDeBoite,
-  toutes: readonly ConfigurationDeBoite[],
-  modeleDeDevis: () => ModeleDeLecturePdf,
-): BoiteGeree {
+function versLaBoiteGeree(boite: ConfigurationDeBoite, contexte: Contexte): BoiteGeree {
+  const { toutes, modeleDeDevis } = contexte;
   const { id, adresse, parallelisme, imap, accompagnement, relances } = boite;
   const connexion: ConnexionImap = imap;
   const destination = toutes.find(({ id: autre }) => autre === accompagnement?.brouillonsDans);
@@ -76,7 +99,9 @@ function versLaBoiteGeree(
           },
         }),
     // Les devis envoyés sont reconnus par la même lecture que les devis transférés.
-    ...(relances ? { relances: { lecteur: lecteurPdf, modele: modeleDeDevis() } } : {}),
+    ...(relances === false
+      ? {}
+      : { relances: { lecteur: lecteurPdf, modele: modeleDeDevis(), ...lEnvoi(boite, contexte) } }),
   };
 }
 
@@ -120,8 +145,21 @@ async function demarrer(): Promise<void> {
   let modeleDeDevis: ModeleDeLecturePdf | undefined;
   const lireLeModele = () => (modeleDeDevis ??= lireLeModeleDeDevis(process.env, lireUnFichier));
   const boites = configurationDesBoites.map((boite) =>
-    versLaBoiteGeree(boite, configurationDesBoites, lireLeModele),
+    versLaBoiteGeree(boite, {
+      toutes: configurationDesBoites,
+      modeleDeDevis: lireLeModele,
+      envoiDesRelances: configuration.envoiDesRelances,
+      signalerUnePanne,
+    }),
   );
+  for (const { id, relances } of boites) {
+    if (relances === undefined) continue;
+    const mode = relances.envoi === undefined ? 'en brouillon' : 'envoyées au client';
+    console.log(`Relances de la boîte ${id} : ${mode}.`);
+  }
+  if (!configuration.envoiDesRelances) {
+    console.log('Envoi des relances coupé (ENVOI_DES_RELANCES) : brouillons seulement.');
+  }
   const journal = creerLeJournalPostgres(pool);
   const application = creerLApplication({
     secretPartage: configuration.secretPartage,

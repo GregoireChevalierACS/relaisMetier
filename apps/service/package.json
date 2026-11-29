@@ -22,6 +22,8 @@
     "@relaismetier/application": "workspace:*",
     "@relaismetier/domain": "workspace:*",
     "hono": "4.13.19",
+    "imapflow": "2.12.2",
+    "nodemailer": "10.6.1",
     "pg": "8.23.1",
     "zod": "4.6.7"
   },
@@ -29,8 +31,8 @@
     "@relaismetier/jeu-synthetique": "workspace:*",
     "@types/mailparser": "3.9.0",
     "@types/node": "24.19.2",
+    "@types/nodemailer": "8.0.2",
     "@types/pg": "8.23.1",
-    "imapflow": "2.12.2",
     "mailparser": "3.15.0",
     "tsdown": "0.23.7",
     "tsx": "4.23.15",
