@@ -53,3 +53,12 @@ export {
   objetDeLaRelance,
   texteDeLaRelance,
 } from './TexteDeRelance.js';
+export {
+  messageDesBonsRefuses,
+  messageDuRefusDeLExport,
+  numeroDuBon,
+  objetDuBon,
+  texteDuBon,
+  type BonRefuse,
+  type RefusDeLExport,
+} from './Commande.js';
