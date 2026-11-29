@@ -8,7 +8,7 @@ import { err, heuresAvant, motifDeNonReponse, ok, type Result } from '@mailhelpe
 import { cleDeTraitement, etatInitial, type Traitement } from '@relaismetier/domain';
 
 import type { AccompagnementDesDevis, LectureDesDevis } from './accompagnement.js';
-import type { JournalDesTraitements } from './ports.js';
+import type { ExpediteurDeRelances, JournalDesTraitements } from './ports.js';
 
 /** Une boîte partagée de l'entreprise, avec ses trois accès (contrats tenus par mailHelper). */
 export interface BoiteGeree {
@@ -26,9 +26,10 @@ export interface BoiteGeree {
   readonly accompagnement?: AccompagnementDesDevis;
   /**
    * Présent pour la boîte d'où partent les devis (phase 5) : chaque devis PDF de ses « Envoyés »
-   * ouvre une séquence de relance, et les relances dues y sont déposées en brouillon.
+   * ouvre une séquence de relance. Les relances dues y sont déposées en brouillon, ou envoyées
+   * au client par `envoi` (mode envoi, interrupteur ouvert).
    */
-  readonly relances?: LectureDesDevis;
+  readonly relances?: LectureDesDevis & { readonly envoi?: ExpediteurDeRelances };
 }
 
 export interface DescriptionDeBoite {

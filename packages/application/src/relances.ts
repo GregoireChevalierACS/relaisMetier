@@ -8,6 +8,7 @@ import {
   type Result,
 } from '@mailhelper/domain';
 import {
+  envoiPossible,
   jourDans,
   objetDeLaRelance,
   relanceDue,
@@ -30,6 +31,8 @@ import type { DevisEnSuivi, EnvoiDeDevis, JournalDesRelances, MessageDUnClient }
 export interface CompteRenduDesRelances {
   /** Vrai pour une boîte d'où ne partent pas de devis : rien n'y est relancé. */
   readonly desactive: boolean;
+  /** Brouillons à relire, ou envoi au client (mode envoi de la boîte, interrupteur ouvert). */
+  readonly mode: 'brouillon' | 'envoi';
   /** Devis lus dans les PDF des messages envoyés récemment, y compris ceux déjà connus. */
   readonly devisEnvoyes: number;
   /** PDF envoyés qui ne sont pas des devis lisibles (autre document, autre mise en page). */
@@ -38,8 +41,10 @@ export interface CompteRenduDesRelances {
   readonly messagesDeClients: number;
   /** Devis dont la séquence est en cours : une relance au moins reste à faire. */
   readonly enCours: number;
-  /** Brouillons de relance déposés par cette relève. */
+  /** Relances faites par cette relève : brouillons déposés, ou messages envoyés. */
   readonly relances: number;
+  /** En mode envoi, relances dues mais hors des heures d'envoi : faites à la prochaine. */
+  readonly differees: number;
   /** Relances dues, mais déjà faites par une relève simultanée. */
   readonly dejaFaites: number;
   /** Relances dont le dépôt a échoué : libérées, elles seront retentées. */
@@ -71,11 +76,13 @@ export const DUREE_DE_SUIVI_EN_JOURS = 90;
 
 const SANS_RELANCE: CompteRenduDesRelances = {
   desactive: false,
+  mode: 'brouillon',
   devisEnvoyes: 0,
   pdfNonLus: 0,
   messagesDeClients: 0,
   enCours: 0,
   relances: 0,
+  differees: 0,
   dejaFaites: 0,
   echecs: 0,
 };
@@ -169,12 +176,18 @@ export function creerLesRelances({
       await journal.inscrireLesMessages(messages);
 
       const aujourdhui = jourDans(calendrier.fuseau, maintenant);
-      let compte = { enCours: 0, relances: 0, dejaFaites: 0, echecs: 0 };
+      const { envoi } = lecture;
+      let compte = { enCours: 0, relances: 0, differees: 0, dejaFaites: 0, echecs: 0 };
       for (const suivi of await journal.lireLesDevisEnSuivi(id, depuis)) {
         const sequence = sequenceDeRelance(lesFaits(suivi), calendrier);
         if (sequence.kind === 'en-cours') compte = { ...compte, enCours: compte.enCours + 1 };
         const rang = relanceDue(sequence, aujourdhui);
         if (rang === null) continue;
+        // Envoyée, une relance attend les heures de bureau ; elle n'est pas réservée d'ici là.
+        if (envoi !== undefined && !envoiPossible(maintenant, calendrier)) {
+          compte = { ...compte, differees: compte.differees + 1 };
+          continue;
+        }
 
         const { devis, idCourriel } = suivi.premierEnvoi;
         const cle = { boite: id, numero: devis.numero, rang };
@@ -185,18 +198,22 @@ export function creerLesRelances({
         try {
           const client = creerCorrespondant({ nom: devis.client, adresse: devis.courrielDuClient });
           if (!client.ok) throw new Error(`Adresse du client du devis ${devis.numero} invalide.`);
-          await boite.depositaire.deposer({
-            brouillon: {
-              a: client.value,
-              objet: objetDeLaRelance(devis),
-              corps: texteDeLaRelance(rang, devis, aujourdhui),
-              enReponseA: idCourriel,
-            },
-            piecesJointes: [],
-          });
+          const relance = {
+            a: client.value,
+            objet: objetDeLaRelance(devis),
+            corps: texteDeLaRelance(rang, devis, aujourdhui),
+          };
+          if (envoi === undefined) {
+            await boite.depositaire.deposer({
+              brouillon: { ...relance, enReponseA: idCourriel },
+              piecesJointes: [],
+            });
+          } else {
+            await envoi.envoyer(relance);
+          }
           compte = { ...compte, relances: compte.relances + 1 };
         } catch (erreur) {
-          // Boîte injoignable… : la relance est libérée, et retentée à la prochaine relève.
+          // Boîte ou serveur d'envoi injoignable… : la relance est libérée, et retentée.
           signalerUnePanne(erreur);
           await journal.libererLaRelance(cle);
           compte = { ...compte, echecs: compte.echecs + 1 };
@@ -206,6 +223,7 @@ export function creerLesRelances({
       return ok({
         ...SANS_RELANCE,
         ...compte,
+        mode: envoi === undefined ? 'brouillon' : 'envoi',
         devisEnvoyes: envois.length,
         pdfNonLus,
         messagesDeClients: messages.length,

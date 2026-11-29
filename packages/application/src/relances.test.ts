@@ -17,6 +17,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 
 import type { BoiteGeree } from './boites.js';
+import type { ExpediteurDeRelances, RelanceAEnvoyer } from './ports.js';
 import { creerLesRelances } from './relances.js';
 import {
   JournalDesRelancesEnMemoire,
@@ -158,11 +159,13 @@ describe('relancer', () => {
       ok: true,
       value: {
         desactive: false,
+        mode: 'brouillon',
         devisEnvoyes: 1,
         pdfNonLus: 0,
         messagesDeClients: 0,
         enCours: 1,
         relances: 0,
+        differees: 0,
         dejaFaites: 0,
         echecs: 0,
       },
@@ -272,6 +275,65 @@ describe('relancer', () => {
       value: { relances: 1, echecs: 0 },
     });
     expect(depots).toEqual([relanceAttendue(1, '2027-02-04')]);
+  });
+
+  describe('en mode envoi', () => {
+    const unExpediteur = () => {
+      const envoyees: RelanceAEnvoyer[] = [];
+      const envoyer = vi.fn((relance: RelanceAEnvoyer) => {
+        envoyees.push(relance);
+        return Promise.resolve();
+      });
+      return { envoyees, envoi: { envoyer } };
+    };
+    const enEnvoi = (envoi: ExpediteurDeRelances) => uneBoite({ relances: { ...LECTURE, envoi } });
+
+    it('envoie la relance au client au lieu de déposer un brouillon', async () => {
+      const { envoyees, envoi } = unExpediteur();
+      const boite = enEnvoi(envoi);
+      expect(await desRelances(boite).releverChaqueJourJusquau('2027-03-31')).toEqual([
+        '2027-02-04',
+        '2027-02-11',
+        '2027-02-22',
+      ]);
+      const { brouillon } = relanceAttendue(1, '2027-02-04');
+      expect(envoyees[0]).toEqual({
+        a: brouillon.a,
+        objet: brouillon.objet,
+        corps: brouillon.corps,
+      });
+      expect(envoyees).toHaveLength(3);
+      expect(depotsDe(boite)).toEqual([]);
+    });
+
+    it('attend les heures de bureau, sans réserver la relance d’ici là', async () => {
+      const { envoyees, envoi } = unExpediteur();
+      const relances = desRelances(enEnvoi(envoi));
+      await relances.relances.relancer('devis');
+      // Jeudi 4 février, 0 h 05 à Paris : la relance est due, mais pas avant 9 h.
+      relances.allerAu('2027-02-03T23:05:00Z');
+      expect(await relances.relances.relancer('devis')).toMatchObject({
+        value: { mode: 'envoi', relances: 0, differees: 1 },
+      });
+      relances.allerAu('2027-02-04T08:00:00Z');
+      expect(await relances.relances.relancer('devis')).toMatchObject({
+        value: { relances: 1, differees: 0 },
+      });
+      expect(envoyees).toHaveLength(1);
+    });
+
+    it('libère une relance dont l’envoi échoue, et la retente', async () => {
+      const envoyer = vi
+        .fn<(relance: RelanceAEnvoyer) => Promise<void>>()
+        .mockRejectedValueOnce(new Error('SMTP injoignable'))
+        .mockResolvedValue(undefined);
+      const relances = desRelances(enEnvoi({ envoyer }));
+      await relances.relances.relancer('devis');
+      relances.allerAu('2027-02-04T09:00:00Z');
+      expect(await relances.relances.relancer('devis')).toMatchObject({ value: { echecs: 1 } });
+      expect(await relances.relances.relancer('devis')).toMatchObject({ value: { relances: 1 } });
+      expect(envoyer).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('signale un devis inscrit sans adresse valide, et ne dépose rien', async () => {

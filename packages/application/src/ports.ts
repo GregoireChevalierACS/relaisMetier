@@ -1,4 +1,4 @@
-import type { Courriel, IdDeCourriel } from '@mailhelper/domain';
+import type { Correspondant, Courriel, IdDeCourriel } from '@mailhelper/domain';
 import type {
   CleDeTraitement,
   DevisLu,
@@ -133,4 +133,19 @@ export interface JournalDesRelances {
   reserverLaRelance(cle: CleDeRelance, faiteLe: number): Promise<boolean>;
   /** Libère une relance réservée dont le dépôt a échoué : elle sera retentée. */
   libererLaRelance(cle: CleDeRelance): Promise<void>;
+}
+
+/** Une relance prête à partir : le destinataire vient du devis, le texte du domaine. */
+export interface RelanceAEnvoyer {
+  readonly a: Correspondant;
+  readonly objet: string;
+  readonly corps: string;
+}
+
+/**
+ * Envoie une relance au client, par SMTP. Le seul envoi automatique du projet : jamais une
+ * réponse, seulement une relance, et seulement pour une boîte en mode envoi, interrupteur ouvert.
+ */
+export interface ExpediteurDeRelances {
+  envoyer(relance: RelanceAEnvoyer): Promise<void>;
 }
