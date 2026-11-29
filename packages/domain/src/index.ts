@@ -28,6 +28,7 @@ export {
   ajouterJours,
   dimancheDePaques,
   estOuvre,
+  heureDans,
   jourDans,
   joursFeries,
   premierJourOuvre,
@@ -37,6 +38,8 @@ export {
 } from './Calendrier.js';
 export {
   ECART_MINIMAL_EN_JOURS,
+  envoiPossible,
+  HEURES_D_ENVOI,
   relanceDue,
   RELANCES,
   sequenceDeRelance,

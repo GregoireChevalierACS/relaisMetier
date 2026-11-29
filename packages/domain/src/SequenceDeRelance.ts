@@ -1,5 +1,7 @@
 import {
   ajouterJours,
+  estOuvre,
+  heureDans,
   jourDans,
   premierJourOuvre,
   type Calendrier,
@@ -88,3 +90,19 @@ export const relanceDue = (sequence: SequenceDeRelance, aujourdhui: Jour): RangD
   sequence.kind === 'en-cours' && sequence.prochaine.le <= aujourdhui
     ? sequence.prochaine.rang
     : null;
+
+/** Heures où une relance peut être envoyée au client, dans le fuseau de l'entreprise. */
+export const HEURES_D_ENVOI = { de: 9, a: 18 } as const;
+
+/**
+ * Une relance envoyée au client ne part qu'un jour ouvré, de 9 h à 18 h : jamais la nuit, ni un
+ * dimanche de rattrapage. Un brouillon, relu avant d'être envoyé, peut être déposé à toute heure.
+ */
+export function envoiPossible(instant: number, calendrier: Calendrier): boolean {
+  const heure = heureDans(calendrier.fuseau, instant);
+  return (
+    estOuvre(jourDans(calendrier.fuseau, instant), calendrier) &&
+    heure >= HEURES_D_ENVOI.de &&
+    heure < HEURES_D_ENVOI.a
+  );
+}
