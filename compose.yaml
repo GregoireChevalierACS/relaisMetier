@@ -107,6 +107,8 @@ services:
       FICHIER_DES_REPONSES_FREQUENTES: /config/reponses-frequentes.md
       # Lecture des devis transférés à l'adresse dédiée (FindAndFill), voir config/boites.json.
       FICHIER_DU_MODELE_DE_DEVIS: /config/modeles/devis.json
+      # Export des devis signés et fournisseurs, avec leurs gabarits et modèles de bon (phase 6).
+      FICHIER_DES_COMMANDES: /config/commandes.json
       # Fuseau et fermetures de l'entreprise, qui décalent les relances (ADR 0008).
       FICHIER_DU_CALENDRIER: /config/calendrier.json
       # L'interrupteur de l'envoi automatique des relances : « actif » ou « coupe » (par défaut).
@@ -118,6 +120,7 @@ services:
       BOITE_ACCUEIL_MOT_DE_PASSE: ${BOITE_ACCUEIL_MOT_DE_PASSE:?à définir dans .env (pnpm env:creer)}
       BOITE_COMMANDES_MOT_DE_PASSE: ${BOITE_COMMANDES_MOT_DE_PASSE:?à définir dans .env (pnpm env:creer)}
       BOITE_ENVOI_DEVIS_MOT_DE_PASSE: ${BOITE_ENVOI_DEVIS_MOT_DE_PASSE:?à définir dans .env (pnpm env:creer)}
+      BOITE_ENVOI_COMMANDES_MOT_DE_PASSE: ${BOITE_ENVOI_COMMANDES_MOT_DE_PASSE:?à définir dans .env (pnpm env:creer)}
     # Boîtes relevées (sans secret, versionnées) : les mots de passe viennent de .env.
     volumes:
       - ./config:/config:ro

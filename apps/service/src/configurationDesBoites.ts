@@ -25,6 +25,14 @@ export interface ConfigurationDeBoite {
     readonly expediteursAutorises: readonly string[];
   } | null;
   /**
+   * Présent pour l'adresse dédiée aux commandes : l'export des devis signés qu'on y transfère
+   * donne un bon de commande par devis et par fournisseur, déposé dans la boîte `brouillonsDans`.
+   */
+  readonly commandes: {
+    readonly brouillonsDans: string;
+    readonly expediteursAutorises: readonly string[];
+  } | null;
+  /**
    * Pour la boîte d'où partent les devis : les devis PDF de ses « Envoyés » sont relancés tant
    * que le client ne répond pas, en brouillon ou par envoi (interrupteur ouvert). false sinon.
    */
@@ -43,6 +51,14 @@ export const FICHIER_DES_BOITES_PAR_DEFAUT = 'config/boites.json';
 export const variableDuMotDePasse = (id: string): string =>
   `BOITE_${id.toUpperCase().replace(/-/g, '_')}_MOT_DE_PASSE`;
 
+/** Une adresse dédiée : on y transfère un document, le brouillon part d'une autre boîte. */
+const schemaDAdresseDediee = z.strictObject({
+  brouillonsDans: z.string().min(1, { error: 'est obligatoire' }),
+  expediteursAutorises: z
+    .array(z.email({ error: 'adresse invalide' }))
+    .min(1, { error: 'doit nommer au moins une adresse' }),
+});
+
 const schemaDeBoite = z.strictObject({
   id: z.string().regex(/^[a-z][a-z0-9-]*$/, { error: 'minuscules, chiffres et - seulement' }),
   adresse: z.email({ error: 'adresse invalide' }),
@@ -59,15 +75,8 @@ const schemaDeBoite = z.strictObject({
     securise: z.boolean({ error: 'doit valoir true ou false' }),
     utilisateur: z.string().min(1, { error: 'est obligatoire' }),
   }),
-  accompagnement: z
-    .strictObject({
-      brouillonsDans: z.string().min(1, { error: 'est obligatoire' }),
-      expediteursAutorises: z
-        .array(z.email({ error: 'adresse invalide' }))
-        .min(1, { error: 'doit nommer au moins une adresse' }),
-    })
-    .nullable()
-    .default(null),
+  accompagnement: schemaDAdresseDediee.nullable().default(null),
+  commandes: schemaDAdresseDediee.nullable().default(null),
   relances: z
     .union([z.literal(false), z.literal('brouillon'), z.literal('envoi')], {
       error: 'doit valoir false, "brouillon" ou "envoi"',
@@ -90,22 +99,34 @@ const schemaDesBoites = z
     error: 'contient deux boîtes avec le même identifiant',
   })
   .superRefine((boites, contexte) => {
-    // Les brouillons d'accompagnement partent d'une autre boîte décrite, sans accompagnement.
-    const ordinaires = new Set(boites.filter((b) => b.accompagnement === null).map(({ id }) => id));
-    for (const [index, { accompagnement }] of boites.entries()) {
-      if (accompagnement !== null && !ordinaires.has(accompagnement.brouillonsDans)) {
+    // Les brouillons d'une adresse dédiée partent d'une autre boîte décrite, ordinaire.
+    const ordinaires = new Set(
+      boites.filter((b) => b.accompagnement === null && b.commandes === null).map(({ id }) => id),
+    );
+    for (const [index, boite] of boites.entries()) {
+      if (boite.accompagnement !== null && boite.commandes !== null) {
         contexte.addIssue({
           code: 'custom',
-          path: [index, 'accompagnement', 'brouillonsDans'],
-          message: 'doit nommer une autre boîte décrite, sans accompagnement',
+          path: [index, 'commandes'],
+          message: 'ne peut accompagner les devis et préparer les commandes à la fois',
         });
+      }
+      for (const champ of ['accompagnement', 'commandes'] as const) {
+        const dediee = boite[champ];
+        if (dediee !== null && !ordinaires.has(dediee.brouillonsDans)) {
+          contexte.addIssue({
+            code: 'custom',
+            path: [index, champ, 'brouillonsDans'],
+            message: 'doit nommer une autre boîte décrite, sans adresse dédiée',
+          });
+        }
       }
     }
   })
   .superRefine((boites, contexte) => {
     // L'adresse dédiée n'envoie rien elle-même : ses devis partent de la boîte des brouillons.
-    for (const [index, { accompagnement, relances, smtp }] of boites.entries()) {
-      if (accompagnement !== null && relances !== false) {
+    for (const [index, { accompagnement, commandes, relances, smtp }] of boites.entries()) {
+      if ((accompagnement !== null || commandes !== null) && relances !== false) {
         contexte.addIssue({
           code: 'custom',
           path: [index, 'relances'],
