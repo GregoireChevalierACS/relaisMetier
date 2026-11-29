@@ -21,6 +21,7 @@ import {
   type ProblemeDeConnexion,
 } from './boites.js';
 import { accompagnerLeDevis } from './accompagnement.js';
+import { preparerLesCommandes, type PreparationDesCommandes } from './commandes.js';
 import type {
   JournalDesTraitements,
   Redacteur,
@@ -112,6 +113,23 @@ export function creerLeTri({
   const parId = new Map(boites.map((boite) => [boite.id, boite]));
 
   /** L'issue du tri d'un courriel. Les échecs consomment une tentative, jamais plus. */
+  /** L'export transféré à l'adresse dédiée aux commandes : des bons, sans modèle de langage. */
+  async function preparerUnExport(
+    preparation: PreparationDesCommandes,
+    traitement: Traitement,
+    courriel: Courriel | undefined,
+  ): Promise<EtatDeTraitement> {
+    const tentatives = tentativesDe(traitement.etat);
+    if (courriel === undefined)
+      return apresUnEchec(tentatives, 'courriel introuvable dans la boîte');
+    return preparerLesCommandes(courriel, {
+      preparation,
+      horloge,
+      signalerUnePanne,
+      apresUnEchec: (cause) => apresUnEchec(tentatives, cause),
+    });
+  }
+
   async function traiter(
     { trieur, redacteur, redacteurDAccompagnement }: Modeles,
     boite: BoiteGeree,
@@ -164,7 +182,17 @@ export function creerLeTri({
     async trier(id) {
       const boite = parId.get(id);
       if (boite === undefined) return err({ kind: 'boite-inconnue' });
-      if (modeles === null) return ok({ ...RIEN, desactive: true });
+      // Sans clé d'API, seule l'adresse des commandes, qui n'en a pas besoin, est traitée.
+      const { commandes } = boite;
+      const traiterUn =
+        commandes !== undefined
+          ? (traitement: Traitement, courriel: Courriel | undefined) =>
+              preparerUnExport(commandes, traitement, courriel)
+          : modeles === null
+            ? null
+            : (traitement: Traitement, courriel: Courriel | undefined) =>
+                traiter(modeles, boite, traitement, courriel);
+      if (traiterUn === null) return ok({ ...RIEN, desactive: true });
 
       const maintenant = horloge.maintenant();
       const reserves = await journal.reserverLesATrier({
@@ -190,12 +218,7 @@ export function creerLeTri({
       }
 
       const etats = await enParallele(reserves, boite.parallelisme, async (traitement) => {
-        const etat = await traiter(
-          modeles,
-          boite,
-          traitement,
-          courriels.get(traitement.idCourriel),
-        );
+        const etat = await traiterUn(traitement, courriels.get(traitement.idCourriel));
         await journal.terminer(traitement.cle, etat);
         return etat;
       });

@@ -23,3 +23,8 @@ export {
   unEnvoiDeDevis,
   verifierLeContratDuJournalDesRelances,
 } from './relances.js';
+export {
+  JournalDesCommandesEnMemoire,
+  uneCommande,
+  verifierLeContratDuJournalDesCommandes,
+} from './commandes.js';
