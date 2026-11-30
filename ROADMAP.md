@@ -181,8 +181,8 @@ Découpée en trois étapes : **3a** relevé et idempotence, **3b** tri et réda
 
 **Terminée quand** : l'export fictif des contrats d'entretien donne les rappels du mois suivant, sans doublon d'un mois à l'autre. Le tableau de bord hebdomadaire (devis envoyés, relancés, signés) se recalcule à la main à partir du jeu synthétique.
 
-- [ ] Lecture de l'export Excel par `LecteurSources` (FindAndFill).
-- [ ] Rappels annuels et confirmations de rendez-vous, en brouillon.
+- [x] Lecture de l'export Excel par `LecteurSources` (FindAndFill). L'export des contrats, transféré chaque mois à l'adresse dédiée `envoi-contrats@`, est lu et sa structure vérifiée par empreinte ([config/contrats.json](config/contrats.json)) ; une ligne illisible est signalée sans bloquer les autres.
+- [x] Rappels annuels et confirmations de rendez-vous, en brouillon dans `accueil@`, aux textes écrits d'avance ([ADR 0010](docs/adr/0010-rappels-d-entretien.md)). Un rappel pour chaque échéance du mois ou du suivant sans rendez-vous, une confirmation pour chaque rendez-vous à venir ; chaque courrier est réservé en base sous une clé déduite des données (migration 8). Vérifié de bout en bout contre GreenMail (`rappelsImap.test.ts`) : les exports de février et de mars du jeu donnent les 6 puis 4 courriers attendus, et l'échéance du 27 mars, rappelée en février, ne l'est pas de nouveau en mars.
 - [ ] Tableau de bord en Excel, rempli par gabarit et envoyé chaque lundi. Pas d'interface web à maintenir.
 
 ## Phase 8 — Tenue en pointe

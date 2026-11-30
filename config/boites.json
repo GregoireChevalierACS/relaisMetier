@@ -69,5 +69,21 @@
       "brouillonsDans": "commandes",
       "expediteursAutorises": ["direction@atelier-thermique.test"]
     }
+  },
+  {
+    "id": "envoi-contrats",
+    "adresse": "envoi-contrats@atelier-thermique.test",
+    "nom": "Atelier Thermique Démo",
+    "parallelisme": 1,
+    "imap": {
+      "hote": "greenmail",
+      "port": 3143,
+      "securise": false,
+      "utilisateur": "envoi-contrats@atelier-thermique.test"
+    },
+    "rappels": {
+      "brouillonsDans": "accueil",
+      "expediteursAutorises": ["direction@atelier-thermique.test"]
+    }
   }
 ]

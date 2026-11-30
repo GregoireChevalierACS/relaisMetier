@@ -83,3 +83,10 @@ export type {
   JournalDesCommandes,
 } from './ports.js';
 export { decrireLErreurDeFormulaire, decrireLeChangement } from './erreursDeFormulaire.js';
+export {
+  COLONNES_DES_CONTRATS,
+  preparerLesRappels,
+  type DependancesDesRappels,
+  type PreparationDesRappels,
+} from './rappels.js';
+export type { CourrierReserve, JournalDesRappels } from './ports.js';

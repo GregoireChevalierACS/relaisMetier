@@ -3,6 +3,7 @@ import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 
 import { creerAlea } from './alea.js';
+import { contratsAuTransfert } from './contrats.js';
 import { FOURNISSEURS } from './entreprise.js';
 import { exporterLesContrats, exporterLesDevisSignes, ONGLETS } from './excel.js';
 import { genererLeModele } from './modele.js';
@@ -20,14 +21,15 @@ const valeurs = (onglet: ExcelJS.Worksheet | undefined): unknown[][] =>
 
 describe('exports Excel', () => {
   const modele = genererLeModele(creerAlea(42));
+  const contrats = contratsAuTransfert(modele.contrats, 0);
 
   it('donnent les mêmes octets à chaque génération', async () => {
     expect(await exporterLesDevisSignes(modele)).toEqual(await exporterLesDevisSignes(modele));
-    expect(await exporterLesContrats(modele)).toEqual(await exporterLesContrats(modele));
+    expect(await exporterLesContrats(contrats)).toEqual(await exporterLesContrats(contrats));
   });
 
   it('gardent [Content_Types].xml en tête de l’archive', async () => {
-    const archive = await JSZip.loadAsync(await exporterLesContrats(modele));
+    const archive = await JSZip.loadAsync(await exporterLesContrats(contrats));
     expect(Object.keys(archive.files)[0]).toBe('[Content_Types].xml');
   });
 
@@ -56,13 +58,18 @@ describe('exports Excel', () => {
     ).toEqual(new Set([FOURNISSEURS.distritherm.nom, FOURNISSEURS.hydropieces.nom]));
   });
 
-  it('listent les contrats d’entretien avec leur dernière visite', async () => {
-    const classeur = await lire(await exporterLesContrats(modele));
-    const [, ...contrats] = valeurs(classeur.getWorksheet(ONGLETS.contrats));
-    expect(contrats).toHaveLength(modele.contrats.length);
-    const [premier] = modele.contrats;
-    expect(contrats[0]?.[0]).toBe(premier?.numero);
-    expect(contrats[0]?.[6]).toBe(premier?.client.courriel);
-    expect(contrats[0]?.[8]).toEqual(new Date(`${premier?.derniereVisite ?? ''}T00:00:00Z`));
+  it('listent les contrats d’entretien avec leur dernière visite et leur rendez-vous', async () => {
+    const classeur = await lire(await exporterLesContrats(contrats));
+    const [entetes, ...lignes] = valeurs(classeur.getWorksheet(ONGLETS.contrats));
+    expect(entetes?.slice(-2)).toEqual(['Rendez-vous', 'Heure du rendez-vous']);
+    expect(lignes).toHaveLength(contrats.length);
+    const [premier] = contrats;
+    expect(lignes[0]?.[0]).toBe(premier?.numero);
+    expect(lignes[0]?.[6]).toBe(premier?.client.courriel);
+    expect(lignes[0]?.[8]).toEqual(new Date(`${premier?.derniereVisite ?? ''}T00:00:00Z`));
+    // Sans rendez-vous, les deux cellules restent vides ; l'heure est écrite en texte.
+    expect(lignes[0]?.slice(9)).toEqual([]);
+    const avecRendezVous = lignes.find((ligne) => ligne[0] === 'CE-0014');
+    expect(avecRendezVous?.slice(9)).toEqual([new Date('2027-03-02T00:00:00Z'), '10:00']);
   });
 });

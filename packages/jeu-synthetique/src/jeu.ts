@@ -10,13 +10,22 @@ import {
   messageIdDuTransfertDeLExport,
   versEmlDuTransfertDeLExport,
 } from './commandes.js';
+import {
+  courriersAttendus,
+  fichierDeLExportDesContrats,
+  instantDuTransfertDesContrats,
+  messageIdDuTransfertDesContrats,
+  versEmlDuTransfertDesContrats,
+  type CourrierAttendu,
+  type EtatDuContrat,
+} from './contrats.js';
 import { genererLesCourriels, type AttenduDeCourriel } from './courriels.js';
 import { JOUR_DE_REFERENCE } from './dates.js';
 import { messageId, versEml } from './eml.js';
 import { BOITES, ENTREPRISE, type Boite } from './entreprise.js';
 import { instantDEnvoi, messageIdDEnvoi, versEmlDEnvoi } from './envoyes.js';
 import { exporterLesContrats, exporterLesDevisSignes, ONGLETS } from './excel.js';
-import { genererLeModele, type ContratDEntretien, type Devis, type DevisSigne } from './modele.js';
+import { genererLeModele, type Devis, type DevisSigne } from './modele.js';
 import { genererLeDevisPdf } from './pdf.js';
 import {
   instantDeLaReponse,
@@ -42,7 +51,8 @@ export const CHEMINS = {
   transfertDeLExport: 'transferts/devis-signes.eml',
   bonEnvoye: (numero: string): string => `envoyes/commandes/${numero}.eml`,
   devisSignes: 'exports/devis-signes.xlsx',
-  contrats: 'exports/contrats-entretien.xlsx',
+  contrats: (mois: string): string => `exports/${fichierDeLExportDesContrats(mois)}`,
+  transfertDesContrats: (mois: string): string => `transferts/contrats-entretien-${mois}.eml`,
 } as const;
 
 export interface CourrielAttendu {
@@ -120,6 +130,23 @@ export interface TransfertDeLExportAttendu {
   readonly attendu: { readonly bons: readonly BonAttendu[] };
 }
 
+/**
+ * L'export des contrats d'un mois, transféré à envoi-contrats@ : les rappels et confirmations
+ * qu'il doit faire préparer, en brouillon dans accueil@, sans ceux d'un transfert précédent.
+ */
+export interface TransfertDesContratsAttendu {
+  readonly fichier: string;
+  readonly boite: 'envoi-contrats';
+  readonly messageId: string;
+  readonly pieceJointe: string;
+  /** Instant de réception, ISO 8601 UTC. */
+  readonly recuLe: string;
+  readonly attendu: {
+    readonly boite: 'accueil';
+    readonly courriers: readonly CourrierAttendu[];
+  };
+}
+
 /** Un bon envoyé par l'équipe depuis commandes@ : il ouvre la relance de la commande. */
 export interface BonEnvoye {
   readonly fichier: string;
@@ -161,6 +188,7 @@ export interface Manifeste {
   readonly relances: readonly RelancesAttendues[];
   readonly transferts: readonly TransfertAttendu[];
   readonly transfertsDExports: readonly TransfertDeLExportAttendu[];
+  readonly transfertsDesContrats: readonly TransfertDesContratsAttendu[];
   readonly bonsEnvoyes: readonly BonEnvoye[];
   readonly relancesDesCommandes: readonly RelancesDeCommandeAttendues[];
   readonly devis: readonly DevisAttendu[];
@@ -171,9 +199,13 @@ export interface Manifeste {
       readonly attendu: readonly DevisSigne[];
     };
     readonly contrats: {
-      readonly fichier: string;
       readonly onglet: string;
-      readonly attendu: readonly ContratDEntretien[];
+      /** Un export par mois : les contrats, leur dernière visite et leur rendez-vous. */
+      readonly parMois: readonly {
+        readonly mois: string;
+        readonly fichier: string;
+        readonly attendu: readonly EtatDuContrat[];
+      }[];
     };
   };
   /** Empreinte SHA-256 de chaque fichier généré, manifeste exclu. */
@@ -259,12 +291,36 @@ export async function genererLeJeu(graine: number): Promise<Jeu> {
   const devisSignes = await exporterLesDevisSignes(modele);
   fichiers.push(
     { chemin: CHEMINS.devisSignes, contenu: devisSignes },
-    { chemin: CHEMINS.contrats, contenu: await exporterLesContrats(modele) },
     {
       chemin: CHEMINS.transfertDeLExport,
       contenu: versEmlDuTransfertDeLExport(graine, devisSignes),
     },
   );
+
+  // Les contrats d'entretien, exportés et transférés chaque mois : rappels et confirmations.
+  const exportsDesContrats: Manifeste['exports']['contrats']['parMois'][number][] = [];
+  const transfertsDesContrats: TransfertDesContratsAttendu[] = [];
+  for (const { contrats, courriers, ...transfert } of courriersAttendus(modele.contrats)) {
+    const classeur = await exporterLesContrats(contrats);
+    const fichier = CHEMINS.transfertDesContrats(transfert.mois);
+    fichiers.push(
+      { chemin: CHEMINS.contrats(transfert.mois), contenu: classeur },
+      { chemin: fichier, contenu: versEmlDuTransfertDesContrats(graine, transfert, classeur) },
+    );
+    exportsDesContrats.push({
+      mois: transfert.mois,
+      fichier: CHEMINS.contrats(transfert.mois),
+      attendu: contrats,
+    });
+    transfertsDesContrats.push({
+      fichier,
+      boite: 'envoi-contrats',
+      messageId: messageIdDuTransfertDesContrats(graine, transfert.mois),
+      pieceJointe: fichierDeLExportDesContrats(transfert.mois),
+      recuLe: new Date(instantDuTransfertDesContrats(transfert.jour)).toISOString(),
+      attendu: { boite: 'accueil', courriers },
+    });
+  }
 
   // Les bons, relus et envoyés par l'équipe le jour du transfert ; relancés sans nouvelles.
   const bons = bonsAttendus(modele);
@@ -323,6 +379,7 @@ export async function genererLeJeu(graine: number): Promise<Jeu> {
     transferts,
     bonsEnvoyes,
     relancesDesCommandes,
+    transfertsDesContrats,
     transfertsDExports: [
       {
         fichier: CHEMINS.transfertDeLExport,
@@ -351,7 +408,7 @@ export async function genererLeJeu(graine: number): Promise<Jeu> {
         onglets: { devis: ONGLETS.devisSignes, lignes: ONGLETS.lignes },
         attendu: modele.devisSignes,
       },
-      contrats: { fichier: CHEMINS.contrats, onglet: ONGLETS.contrats, attendu: modele.contrats },
+      contrats: { onglet: ONGLETS.contrats, parMois: exportsDesContrats },
     },
     empreintes: Object.fromEntries(
       fichiers.map(({ chemin, contenu }) => [chemin, empreinte(contenu)]),

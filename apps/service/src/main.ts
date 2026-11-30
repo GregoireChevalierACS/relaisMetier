@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import Anthropic from '@anthropic-ai/sdk';
 import { lecteurSources, ouvreurGabaritXlsx } from '@findandfill/adapters-fichiers';
 import { lecteurPdf } from '@findandfill/adapters-fichiers/pdf';
-import type { ModeleDeLecturePdf } from '@findandfill/domain';
+import type { EmpreinteSource, ModeleDeLecturePdf } from '@findandfill/domain';
 import { serve } from '@hono/node-server';
 import type { Horloge } from '@mailhelper/application';
 import { creerInstant } from '@mailhelper/domain';
@@ -17,6 +17,7 @@ import {
   creerLesCasDUsageDesBoites,
   type BoiteGeree,
   type JournalDesCommandes,
+  type JournalDesRappels,
   type Modeles,
 } from '@relaismetier/application';
 import pg from 'pg';
@@ -28,8 +29,10 @@ import {
   lireLaConfigurationDesCommandes,
   type ConfigurationDesCommandes,
 } from './configurationDesCommandes.js';
+import { lireLaConfigurationDesContrats } from './configurationDesContrats.js';
 import { creerLeJournalDesAlertesPostgres } from './database/journalDesAlertesPostgres.js';
 import { creerLeJournalDesCommandesPostgres } from './database/journalDesCommandesPostgres.js';
+import { creerLeJournalDesRappelsPostgres } from './database/journalDesRappelsPostgres.js';
 import { creerLeJournalDesRelancesPostgres } from './database/journalDesRelancesPostgres.js';
 import { creerLeJournalPostgres } from './database/journalPostgres.js';
 import { migrer } from './database/migrations.js';
@@ -61,6 +64,9 @@ interface Contexte {
   /** Lue et vérifiée seulement si une boîte prépare des commandes. */
   readonly commandes: () => ConfigurationDesCommandes;
   readonly journalDesCommandes: JournalDesCommandes;
+  /** Lue et vérifiée seulement si une boîte prépare des rappels. */
+  readonly contrats: () => EmpreinteSource;
+  readonly journalDesRappels: JournalDesRappels;
   /** Fuseau de l'entreprise (calendrier) : la date écrite sur les bons. */
   readonly fuseau: string;
   /** L'interrupteur : fermé, une boîte en mode envoi ne fait que des brouillons. */
@@ -90,10 +96,11 @@ function lEnvoi(
  */
 function versLaBoiteGeree(boite: ConfigurationDeBoite, contexte: Contexte): BoiteGeree {
   const { toutes, modeleDeDevis } = contexte;
-  const { id, adresse, parallelisme, imap, accompagnement, commandes, relances } = boite;
+  const { id, adresse, parallelisme, imap, accompagnement, commandes, rappels, relances } = boite;
   const connexion: ConnexionImap = imap;
   const destination = toutes.find(({ id: autre }) => autre === accompagnement?.brouillonsDans);
   const pourLesBons = toutes.find(({ id: autre }) => autre === commandes?.brouillonsDans);
+  const pourLesRappels = toutes.find(({ id: autre }) => autre === rappels?.brouillonsDans);
   return {
     id,
     adresse,
@@ -124,6 +131,19 @@ function versLaBoiteGeree(boite: ConfigurationDeBoite, contexte: Contexte): Boit
             ouvreur: ouvreurGabaritXlsx,
             fuseau: contexte.fuseau,
             journal: contexte.journalDesCommandes,
+          },
+        }),
+    ...(rappels === null || pourLesRappels === undefined
+      ? {}
+      : {
+          rappels: {
+            depositaire: versLeDepositaire(pourLesRappels),
+            boiteDesBrouillons: pourLesRappels.id,
+            expediteursAutorises: rappels.expediteursAutorises,
+            contrats: contexte.contrats(),
+            lecteur: lecteurSources,
+            fuseau: contexte.fuseau,
+            journal: contexte.journalDesRappels,
           },
         }),
     // La boîte d'où partent les commandes suit les réponses de leurs fournisseurs.
@@ -184,12 +204,17 @@ async function demarrer(): Promise<void> {
       lireUnFichier,
       (chemin) => readFileSync(chemin),
     ));
+  let configurationDesContrats: EmpreinteSource | undefined;
+  const lesContrats = () =>
+    (configurationDesContrats ??= lireLaConfigurationDesContrats(process.env, lireUnFichier));
   const boites = configurationDesBoites.map((boite) =>
     versLaBoiteGeree(boite, {
       toutes: configurationDesBoites,
       modeleDeDevis: lireLeModele,
       commandes: lesCommandes,
       journalDesCommandes: creerLeJournalDesCommandesPostgres(pool),
+      contrats: lesContrats,
+      journalDesRappels: creerLeJournalDesRappelsPostgres(pool),
       fuseau: calendrier.fuseau,
       envoiDesRelances: configuration.envoiDesRelances,
       signalerUnePanne,

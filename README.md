@@ -81,6 +81,10 @@ Les réponses des fournisseurs, reçues dans `commandes@`, mettent à jour leur 
 
 Une commande envoyée restée sans nouvelles de son fournisseur est relancée comme un devis : à J+3, J+10 puis J+21, en brouillon (`"relances": "brouillon"` sur la boîte `commandes`), ou par envoi si la boîte et l'interrupteur le permettent. Tout message du fournisseur qui cite la commande arrête ses relances.
 
+### Rappels d'entretien
+
+Chaque mois, transférez l'export Excel des contrats d'entretien à `envoi-contrats@` : `accueil@` reçoit en brouillon un rappel pour chaque échéance du mois ou du mois suivant sans rendez-vous, et une confirmation pour chaque rendez-vous à venir, adressés au client ([ADR 0010](docs/adr/0010-rappels-d-entretien.md)). L'échéance est la date anniversaire de la dernière visite ; le rendez-vous et son heure sont deux colonnes de l'export. La structure de l'export est décrite dans [config/contrats.json](config/contrats.json). Un courrier n'est jamais préparé deux fois, même si l'export du mois suivant couvre encore la même échéance. Les textes sont écrits d'avance : aucune clé d'API n'est nécessaire.
+
 ### Alertes
 
 Quand un workflow échoue, le workflow d'erreur « Alerter l'administrateur » écrit à `ADRESSE_DE_L_ADMINISTRATEUR`, au plus une fois par heure et par cause (le service décide, n8n envoie). Par défaut, les alertes partent par GreenMail vers une adresse fictive ; pour un vrai serveur, décommentez dans `.env` les variables `SMTP_*` de `.env.example`, puis relancez la pile : `n8n-init` réenregistre l'identifiant SMTP à chaque démarrage.

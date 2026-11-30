@@ -3,6 +3,7 @@ import JSZip from 'jszip';
 
 import { depuisIso } from './dates.js';
 import { ENTREPRISE, FOURNISSEURS } from './entreprise.js';
+import type { EtatDuContrat } from './contrats.js';
 import type { Modele } from './modele.js';
 
 // Exports Excel du logiciel de devis (qui n'a pas d'API). Un classeur .xlsx est une archive ZIP
@@ -38,7 +39,7 @@ function ajouterOnglet(
     readonly largeur: number;
     readonly format?: string;
   }[],
-  lignes: readonly (readonly (string | number | Date)[])[],
+  lignes: readonly (readonly (string | number | Date | null)[])[],
 ): void {
   const onglet = classeur.addWorksheet(nom);
   onglet.columns = colonnes.map(({ entete, largeur, format }) => ({
@@ -132,8 +133,11 @@ export async function exporterLesDevisSignes(modele: Modele): Promise<Buffer> {
   return normaliser(await classeur.xlsx.writeBuffer());
 }
 
-/** Contrats d'entretien annuels : la source des rappels (phase 7). */
-export async function exporterLesContrats(modele: Modele): Promise<Buffer> {
+/**
+ * Contrats d'entretien annuels, tels que l'export d'un mois les décrit : la source des rappels et
+ * des confirmations de rendez-vous (phase 7). L'heure du rendez-vous est écrite en texte.
+ */
+export async function exporterLesContrats(contrats: readonly EtatDuContrat[]): Promise<Buffer> {
   const classeur = nouveauClasseur();
   ajouterOnglet(
     classeur,
@@ -148,8 +152,10 @@ export async function exporterLesContrats(modele: Modele): Promise<Buffer> {
       { entete: 'Courriel', largeur: 32 },
       { entete: 'Équipement', largeur: 24 },
       { entete: 'Dernière visite', largeur: 16, format: FORMAT_DATE },
+      { entete: 'Rendez-vous', largeur: 14, format: FORMAT_DATE },
+      { entete: 'Heure du rendez-vous', largeur: 20 },
     ],
-    modele.contrats.map((contrat) => [
+    contrats.map((contrat) => [
       contrat.numero,
       `${contrat.client.civilite} ${contrat.client.prenom} ${contrat.client.nom}`,
       contrat.client.adresse.rue,
@@ -159,6 +165,8 @@ export async function exporterLesContrats(modele: Modele): Promise<Buffer> {
       contrat.client.courriel,
       contrat.equipement,
       versDate(contrat.derniereVisite),
+      contrat.rendezVous === null ? null : versDate(contrat.rendezVous.jour),
+      contrat.rendezVous?.heure ?? null,
     ]),
   );
   return normaliser(await classeur.xlsx.writeBuffer());

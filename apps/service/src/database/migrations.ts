@@ -186,6 +186,21 @@ export const MIGRATIONS: readonly Migration[] = [
         DROP COLUMN envoi_id_courriel;
     `,
   },
+  {
+    numero: 8,
+    nom: 'rappels',
+    // Un rappel par échéance, une confirmation par rendez-vous : la clé, déduite des données,
+    // départage deux préparations simultanées et écarte les doublons d'un export au suivant.
+    monter: `
+      CREATE TABLE rappels (
+        cle          text PRIMARY KEY CHECK (cle <> ''),
+        boite        text NOT NULL,
+        contrat      text NOT NULL,
+        prepare_le   timestamptz(3) NOT NULL
+      );
+    `,
+    descendre: 'DROP TABLE rappels;',
+  },
 ];
 
 /** Verrou consultatif pris par chaque migration : deux services qui démarrent ne migrent pas ensemble. */

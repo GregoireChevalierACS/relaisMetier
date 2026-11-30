@@ -34,6 +34,7 @@ const manifeste = z
     transferts: z.array(schemaDeMessage),
     reponsesAuxDevis: z.array(schemaDeMessage),
     transfertsDExports: z.array(schemaDeMessage),
+    transfertsDesContrats: z.array(schemaDeMessage),
     envoyes: z.array(schemaDeMessage),
     bonsEnvoyes: z.array(schemaDeMessage),
   })
@@ -96,6 +97,7 @@ for (const boite of NOMS_DE_BOITES) {
     ...manifeste.transferts,
     ...manifeste.reponsesAuxDevis,
     ...manifeste.transfertsDExports,
+    ...manifeste.transfertsDesContrats,
   ]);
   const envoyes = fichiersDe([...manifeste.envoyes, ...manifeste.bonsEnvoyes]);
 

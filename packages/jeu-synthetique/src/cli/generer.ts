@@ -55,5 +55,10 @@ console.log(
 console.log(
   `- ${String(manifeste.reponsesAuxDevis.length)} réponses de clients à leur devis, ${String(manifeste.relances.reduce((total, { jours }) => total + jours.length, 0))} relances attendues`,
 );
-console.log(`- 2 exports Excel (devis signés, contrats d'entretien)`);
+console.log(
+  `- ${String(1 + manifeste.exports.contrats.parMois.length)} exports Excel (devis signés, contrats d'entretien de chaque mois)`,
+);
+console.log(
+  `- ${String(manifeste.transfertsDesContrats.length)} exports des contrats transférés à envoi-contrats@, ${String(manifeste.transfertsDesContrats.flatMap(({ attendu }) => attendu.courriers).length)} rappels et confirmations attendus`,
+);
 console.log(`- les attendus et les empreintes dans ${FICHIER_DU_MANIFESTE}`);

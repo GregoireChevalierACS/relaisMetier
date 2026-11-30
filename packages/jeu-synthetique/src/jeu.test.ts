@@ -22,16 +22,17 @@ describe('genererLeJeu', async () => {
     expect(autre.get(FICHIER_DU_MANIFESTE)).not.toEqual(fichiers.get(FICHIER_DU_MANIFESTE));
   });
 
-  it('écrit 50 courriels reçus, 8 envois de devis, 6 bons envoyés, 4 réponses, 10 transferts, 8 devis, une variante, 2 exports et le manifeste', () => {
+  it('écrit 50 courriels reçus, 8 envois de devis, 6 bons envoyés, 4 réponses, 12 transferts, 8 devis, une variante, 3 exports et le manifeste', () => {
     expect([...fichiers.keys()].filter((c) => c.startsWith('courriels/'))).toHaveLength(50);
     expect([...fichiers.keys()].filter((c) => c.startsWith('envoyes/devis/'))).toHaveLength(8);
     expect([...fichiers.keys()].filter((c) => c.startsWith('envoyes/commandes/'))).toHaveLength(6);
     expect([...fichiers.keys()].filter((c) => c.startsWith('reponses/'))).toHaveLength(4);
-    expect([...fichiers.keys()].filter((c) => c.startsWith('transferts/'))).toHaveLength(10);
+    expect([...fichiers.keys()].filter((c) => c.startsWith('transferts/'))).toHaveLength(12);
     expect([...fichiers.keys()].filter((c) => c.endsWith('.pdf'))).toHaveLength(9);
     expect(fichiers.has(CHEMINS.devisSignes)).toBe(true);
-    expect(fichiers.has(CHEMINS.contrats)).toBe(true);
-    expect(fichiers.size).toBe(90);
+    expect(fichiers.has(CHEMINS.contrats('2027-02'))).toBe(true);
+    expect(fichiers.has(CHEMINS.contrats('2027-03'))).toBe(true);
+    expect(fichiers.size).toBe(93);
   });
 
   it('écrit dans le manifeste l’empreinte de chaque autre fichier', () => {

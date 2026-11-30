@@ -47,6 +47,7 @@ describe('lireLesBoites', () => {
         },
         accompagnement: null,
         commandes: null,
+        rappels: null,
         relances: false,
         smtp: null,
       },
@@ -163,11 +164,48 @@ describe('lireLesBoites', () => {
 
     it('refuse une adresse qui accompagne les devis et prépare les commandes à la fois', () => {
       expect(lire([uneBoite(), { ...DEDIEE, accompagnement: COMMANDES }])).toThrow(
-        'boites.1.commandes ne peut accompagner les devis et préparer les commandes à la fois',
+        'boites.1 ne peut servir qu’à un seul usage dédié (accompagnement, commandes)',
       );
     });
 
     it('refuse les relances depuis l’adresse dédiée aux commandes', () => {
+      expect(lire([uneBoite(), { ...DEDIEE, relances: 'brouillon' }])).toThrow(
+        'boites.1.relances doit valoir false pour une adresse dédiée',
+      );
+    });
+  });
+
+  describe('adresse dédiée aux contrats d’entretien', () => {
+    const RAPPELS = {
+      brouillonsDans: 'devis',
+      expediteursAutorises: ['direction@atelier-thermique.test'],
+    };
+    const DEDIEE = uneBoite({
+      id: 'envoi-contrats',
+      adresse: 'envoi-contrats@atelier-thermique.test',
+      rappels: RAPPELS,
+    });
+    const AVEC_DEDIEE = { ...ENV, BOITE_ENVOI_CONTRATS_MOT_DE_PASSE: 'autre' };
+    const lire = (boites: unknown[]) => () => lireLesBoites(AVEC_DEDIEE, unFichier(boites));
+
+    it('lit la boîte des brouillons et les expéditeurs autorisés', () => {
+      expect(lire([uneBoite(), DEDIEE])()[1]?.rappels).toEqual(RAPPELS);
+    });
+
+    it('refuse de déposer ses brouillons dans sa propre adresse', () => {
+      const versElle = { ...DEDIEE, rappels: { ...RAPPELS, brouillonsDans: 'envoi-contrats' } };
+      expect(lire([uneBoite(), versElle])).toThrow(
+        'boites.1.rappels.brouillonsDans doit nommer une autre boîte décrite, sans adresse dédiée',
+      );
+    });
+
+    it('refuse une adresse qui prépare aussi les commandes', () => {
+      expect(lire([uneBoite(), { ...DEDIEE, commandes: RAPPELS }])).toThrow(
+        'boites.1 ne peut servir qu’à un seul usage dédié (commandes, rappels)',
+      );
+    });
+
+    it('refuse les relances depuis l’adresse dédiée aux contrats', () => {
       expect(lire([uneBoite(), { ...DEDIEE, relances: 'brouillon' }])).toThrow(
         'boites.1.relances doit valoir false pour une adresse dédiée',
       );
