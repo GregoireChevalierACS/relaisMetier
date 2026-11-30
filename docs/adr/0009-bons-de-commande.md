@@ -24,6 +24,13 @@ Un devis signé demande de commander ses articles à chacun des fournisseurs con
 - **Une réponse « autre », ou incertaine, ne change rien** : elle reste au tri, donc à l'humain. Une réponse hors de son schéma consomme une tentative, comme pour le tri.
 - **La réponse la plus récente fait foi** : l'état n'est écrit que si la réponse est postérieure à la dernière enregistrée, condition placée dans l'`UPDATE` lui-même (migration 6). Les réponses peuvent donc être traitées dans n'importe quel ordre, et rejouées. Les commandes mises à jour figurent dans le compte rendu du tri (`commandes`), lisible dans n8n.
 
+### Relance des commandes sans nouvelles (même phase, troisième volet)
+
+- **Les règles des devis, telles quelles** (ADR 0008) : relances à J+3, J+10 et J+21 sur les jours ouvrés, rattrapage sans saut, arrêt à la première nouvelle ; brouillon par défaut, envoi si la boîte et l'interrupteur `ENVOI_DES_RELANCES` le permettent. Il suffit de `"relances": "brouillon"` sur la boîte des commandes ; n8n ne change pas (`POST /boites/:id/relancer`).
+- **Le bon envoyé ouvre la séquence** : un message des « Envoyés » de la boîte qui cite une de ses commandes (le premier compte ; une relance envoyée le cite aussi, mais plus tard). Un bon que l'équipe n'a pas encore envoyé n'est jamais relancé.
+- **Toute nouvelle du fournisseur l'arrête** : un message de son adresse qui cite la commande, quel qu'il soit, question ou facture comprises. Un message qui ne cite pas le numéro ne compte pas : il pourrait concerner une autre commande.
+- **Les faits sont dans la table `commandes`** (premier envoi, dernières nouvelles, migration 7), et les relances dans la table `relances` des devis, sous le numéro du bon : la même réservation départage deux relèves simultanées.
+
 ## Alternatives écartées
 
 - **Une nouvelle règle dans le moteur mensuel de FindAndFill** : ses règles additionnent des montants, et son type de cellule (en centimes) sert à l'éditeur et à l'aperçu de l'application de bureau. Un moteur voisin, de formulaires, garde les mêmes garanties sans rien changer pour elle.
