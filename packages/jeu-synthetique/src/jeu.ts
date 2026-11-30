@@ -1,12 +1,11 @@
 import { createHash } from 'node:crypto';
 
 import { creerAlea } from './alea.js';
+import { bonsAttendus, type BonAttendu } from './bons.js';
 import {
-  bonsAttendus,
   FICHIER_DE_L_EXPORT_TRANSFERE,
   messageIdDuTransfertDeLExport,
   versEmlDuTransfertDeLExport,
-  type BonAttendu,
 } from './commandes.js';
 import { genererLesCourriels, type AttenduDeCourriel } from './courriels.js';
 import { JOUR_DE_REFERENCE } from './dates.js';

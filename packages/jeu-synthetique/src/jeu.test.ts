@@ -183,6 +183,18 @@ describe('genererLeJeu', async () => {
     ]);
   });
 
+  it('attend l’état de chaque commande après les réponses de son fournisseur', () => {
+    const [transfert] = jeu.manifeste.transfertsDExports;
+    expect(transfert?.attendu.bons.map(({ numero, suivi }) => [numero, suivi])).toEqual([
+      ['BC-2027-0001-1', { etat: 'delai', date: '2027-03-08' }],
+      ['BC-2027-0001-2', { etat: 'rupture', date: '2027-03-12' }],
+      ['BC-2027-0003-1', { etat: 'confirmee', date: '2027-03-03' }],
+      ['BC-2027-0005-1', { etat: 'rupture', date: '2027-03-19' }],
+      ['BC-2027-0007-1', { etat: 'confirmee', date: '2027-03-05' }],
+      ['BC-2027-0007-2', { etat: 'rupture', date: '2027-03-15' }],
+    ]);
+  });
+
   it('transfère chaque devis, et la variante, à envoi-devis@ depuis la direction, PDF joint', () => {
     const { transferts } = jeu.manifeste;
     expect(transferts.map(({ pieceJointe }) => pieceJointe)).toEqual([

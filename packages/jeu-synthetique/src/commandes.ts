@@ -1,55 +1,11 @@
 import { depuisIso } from './dates.js';
 import { dateRfc5322, encoderEnMots, formaterAdresse } from './eml.js';
-import { BOITES, DIRECTION, FOURNISSEURS, type CodeFournisseur } from './entreprise.js';
+import { BOITES, DIRECTION } from './entreprise.js';
 import { enBase64 } from './envoyes.js';
-import type { Modele } from './modele.js';
 
 // Commandes fournisseurs (phase 6) : la direction transfère à envoi-commandes@ l'export des devis
 // signés ; chaque devis signé donne un bon de commande par fournisseur dont il contient des
 // articles, en brouillon dans commandes@, adressé au fournisseur, le bon rempli joint.
-
-/** Un article commandé : une ligne du devis signé, chez son fournisseur. */
-export interface ArticleCommande {
-  readonly reference: string;
-  readonly designation: string;
-  readonly quantite: number;
-}
-
-export interface BonAttendu {
-  /** « BC-2027-0001-1 » : le devis, puis le rang du fournisseur dans ses lignes. */
-  readonly numero: string;
-  readonly devis: string;
-  readonly fournisseur: CodeFournisseur;
-  readonly a: string;
-  readonly articles: readonly ArticleCommande[];
-}
-
-/** Le numéro d'un bon, déduit du devis et du rang de son fournisseur : jamais deux fois le même. */
-export const numeroDuBon = (devis: string, rang: number): string =>
-  `${devis.replace(/^D-/, 'BC-')}-${String(rang)}`;
-
-/** Les bons attendus de chaque devis signé, dans l'ordre de l'export, fournisseurs compris. */
-export function bonsAttendus(modele: Modele): BonAttendu[] {
-  const signes = new Set(modele.devisSignes.map(({ numero }) => numero));
-  return modele.devis
-    .filter(({ numero }) => signes.has(numero))
-    .flatMap((devis) => {
-      const fournisseurs = [
-        ...new Set(
-          devis.lignes.flatMap(({ fournisseur }) => (fournisseur === null ? [] : [fournisseur])),
-        ),
-      ];
-      return fournisseurs.map((fournisseur, index): BonAttendu => ({
-        numero: numeroDuBon(devis.numero, index + 1),
-        devis: devis.numero,
-        fournisseur,
-        a: FOURNISSEURS[fournisseur].courriel,
-        articles: devis.lignes
-          .filter((ligne) => ligne.fournisseur === fournisseur)
-          .map(({ reference, designation, quantite }) => ({ reference, designation, quantite })),
-      }));
-    });
-}
 
 /** Le transfert : 8 h à Orléans, le lendemain de la dernière signature du jeu. */
 export const JOUR_DU_TRANSFERT_DE_L_EXPORT = '2027-02-26';
