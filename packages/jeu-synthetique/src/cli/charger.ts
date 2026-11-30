@@ -35,6 +35,7 @@ const manifeste = z
     reponsesAuxDevis: z.array(schemaDeMessage),
     transfertsDExports: z.array(schemaDeMessage),
     envoyes: z.array(schemaDeMessage),
+    bonsEnvoyes: z.array(schemaDeMessage),
   })
   .parse(JSON.parse(await readFile(join(dossier, FICHIER_DU_MANIFESTE), 'utf8')));
 
@@ -96,7 +97,7 @@ for (const boite of NOMS_DE_BOITES) {
     ...manifeste.reponsesAuxDevis,
     ...manifeste.transfertsDExports,
   ]);
-  const envoyes = fichiersDe(manifeste.envoyes);
+  const envoyes = fichiersDe([...manifeste.envoyes, ...manifeste.bonsEnvoyes]);
 
   const client = await connecter(adresse);
   try {

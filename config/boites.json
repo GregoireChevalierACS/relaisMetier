@@ -35,7 +35,8 @@
       "port": 3143,
       "securise": false,
       "utilisateur": "commandes@atelier-thermique.test"
-    }
+    },
+    "relances": "brouillon"
   },
   {
     "id": "envoi-devis",

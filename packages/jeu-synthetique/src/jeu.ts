@@ -4,6 +4,9 @@ import { creerAlea } from './alea.js';
 import { bonsAttendus, type BonAttendu } from './bons.js';
 import {
   FICHIER_DE_L_EXPORT_TRANSFERE,
+  instantDEnvoiDesBons,
+  messageIdDuBonEnvoye,
+  versEmlDuBonEnvoye,
   messageIdDuTransfertDeLExport,
   versEmlDuTransfertDeLExport,
 } from './commandes.js';
@@ -18,6 +21,7 @@ import { genererLeDevisPdf } from './pdf.js';
 import {
   instantDeLaReponse,
   joursDeRelance,
+  joursDeRelanceDepuis,
   messageIdDeReponse,
   versEmlDeReponse,
 } from './reponses.js';
@@ -36,6 +40,7 @@ export const CHEMINS = {
   reponse: (numero: string): string => `reponses/devis/${numero}.eml`,
   transfert: (fichier: string): string => `transferts/${fichier.replace(/.pdf$/, '')}.eml`,
   transfertDeLExport: 'transferts/devis-signes.eml',
+  bonEnvoye: (numero: string): string => `envoyes/commandes/${numero}.eml`,
   devisSignes: 'exports/devis-signes.xlsx',
   contrats: 'exports/contrats-entretien.xlsx',
 } as const;
@@ -115,6 +120,25 @@ export interface TransfertDeLExportAttendu {
   readonly attendu: { readonly bons: readonly BonAttendu[] };
 }
 
+/** Un bon envoyé par l'équipe depuis commandes@ : il ouvre la relance de la commande. */
+export interface BonEnvoye {
+  readonly fichier: string;
+  readonly boite: 'commandes';
+  readonly messageId: string;
+  readonly commande: string;
+  readonly a: string;
+  /** Instant d'envoi, ISO 8601 UTC. */
+  readonly envoyeLe: string;
+}
+
+/** Les relances d'une commande sans nouvelles de son fournisseur, un relevé par jour. */
+export interface RelancesDeCommandeAttendues {
+  readonly commande: string;
+  readonly boite: 'commandes';
+  readonly a: string;
+  readonly jours: readonly string[];
+}
+
 /** Un devis PDF et ce que sa lecture doit donner : ses champs, ou un refus de la mise en page. */
 export type DevisAttendu =
   | { readonly fichier: string; readonly miseEnPage: 'reference'; readonly attendu: Devis }
@@ -137,6 +161,8 @@ export interface Manifeste {
   readonly relances: readonly RelancesAttendues[];
   readonly transferts: readonly TransfertAttendu[];
   readonly transfertsDExports: readonly TransfertDeLExportAttendu[];
+  readonly bonsEnvoyes: readonly BonEnvoye[];
+  readonly relancesDesCommandes: readonly RelancesDeCommandeAttendues[];
   readonly devis: readonly DevisAttendu[];
   readonly exports: {
     readonly devisSignes: {
@@ -240,6 +266,38 @@ export async function genererLeJeu(graine: number): Promise<Jeu> {
     },
   );
 
+  // Les bons, relus et envoyés par l'équipe le jour du transfert ; relancés sans nouvelles.
+  const bons = bonsAttendus(modele);
+  const jourDesBons = new Date(instantDEnvoiDesBons()).toISOString().slice(0, 10);
+  const bonsEnvoyes = bons.map(({ numero, devis, a }): BonEnvoye => {
+    const fichier = CHEMINS.bonEnvoye(numero);
+    fichiers.push({ chemin: fichier, contenu: versEmlDuBonEnvoye(graine, numero, devis, a) });
+    return {
+      fichier,
+      boite: 'commandes',
+      messageId: messageIdDuBonEnvoye(graine, numero),
+      commande: numero,
+      a,
+      envoyeLe: new Date(instantDEnvoiDesBons()).toISOString(),
+    };
+  });
+  const reponsesDesFournisseurs = courriels.filter(
+    ({ attendu }) => attendu.categorie === 'fournisseur',
+  );
+  const relancesDesCommandes = bons.map(({ numero, a }): RelancesDeCommandeAttendues => {
+    // La première nouvelle du fournisseur arrête les relances, quelle qu'elle soit.
+    const nouvelles = reponsesDesFournisseurs
+      .filter(({ attendu }) => attendu.commande === numero)
+      .map(({ envoyeLe }) => new Date(envoyeLe).toISOString().slice(0, 10))
+      .sort();
+    return {
+      commande: numero,
+      boite: 'commandes',
+      a,
+      jours: joursDeRelanceDepuis(jourDesBons, nouvelles[0] ?? null),
+    };
+  });
+
   const manifeste: Manifeste = {
     graine,
     mention: ENTREPRISE.mention,
@@ -263,13 +321,15 @@ export async function genererLeJeu(graine: number): Promise<Jeu> {
     reponsesAuxDevis,
     relances,
     transferts,
+    bonsEnvoyes,
+    relancesDesCommandes,
     transfertsDExports: [
       {
         fichier: CHEMINS.transfertDeLExport,
         boite: 'envoi-commandes',
         messageId: messageIdDuTransfertDeLExport(graine),
         pieceJointe: FICHIER_DE_L_EXPORT_TRANSFERE,
-        attendu: { bons: bonsAttendus(modele) },
+        attendu: { bons },
       },
     ],
     devis: [

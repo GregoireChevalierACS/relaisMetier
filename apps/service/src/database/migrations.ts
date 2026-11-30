@@ -163,6 +163,29 @@ export const MIGRATIONS: readonly Migration[] = [
         DROP COLUMN etat;
     `,
   },
+  {
+    numero: 7,
+    nom: 'relances-des-commandes',
+    // Le premier envoi du bon et les dernières nouvelles du fournisseur ; les relances des
+    // commandes vont dans la table des relances, sous le numéro du bon.
+    monter: `
+      ALTER TABLE commandes
+        ADD COLUMN envoi_id_courriel text,
+        ADD COLUMN envoyee_le timestamptz(3),
+        ADD COLUMN nouvelles_le timestamptz(3),
+        ADD CONSTRAINT commandes_envoi_valide CHECK (
+          (envoi_id_courriel IS NULL) = (envoyee_le IS NULL) AND envoi_id_courriel <> ''
+        );
+    `,
+    descendre: `
+      DELETE FROM relances r USING commandes c WHERE r.boite = c.boite AND r.numero = c.numero;
+      ALTER TABLE commandes
+        DROP CONSTRAINT commandes_envoi_valide,
+        DROP COLUMN nouvelles_le,
+        DROP COLUMN envoyee_le,
+        DROP COLUMN envoi_id_courriel;
+    `,
+  },
 ];
 
 /** Verrou consultatif pris par chaque migration : deux services qui démarrent ne migrent pas ensemble. */

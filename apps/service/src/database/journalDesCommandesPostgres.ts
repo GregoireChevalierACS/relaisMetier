@@ -1,4 +1,5 @@
 import type { EtatSuivi, JournalDesCommandes } from '@relaismetier/application';
+import type { IdDeCourriel } from '@mailhelper/domain';
 import type { EtatDeCommande } from '@relaismetier/domain';
 import type { Pool } from 'pg';
 import { z } from 'zod';
@@ -12,7 +13,17 @@ const commun = {
   fournisseur: z.string(),
   a: z.string(),
   preparee_le: z.date(),
+  envoi_id_courriel: z
+    .custom<IdDeCourriel>((valeur) => typeof valeur === 'string' && valeur !== '')
+    .nullable(),
+  envoyee_le: z.date().nullable(),
+  nouvelles_le: z.date().nullable(),
 };
+const schemaDeRelance = z.object({
+  numero: z.string(),
+  rang: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  faite_le: z.date(),
+});
 
 // Les lignes sont relues, jamais crues : une ligne invalide est une panne.
 const schemaDeLigne = z.discriminatedUnion('etat', [
@@ -63,7 +74,46 @@ export function creerLeJournalDesCommandesPostgres(pool: Pool): JournalDesComman
     },
 
     async libererLaCommande(numero) {
-      await pool.query('DELETE FROM commandes WHERE numero = $1', [numero]);
+      // Le bon et ses relances partent ensemble : un bon refait repart de zéro.
+      await pool.query(
+        `WITH bon AS (DELETE FROM commandes WHERE numero = $1 RETURNING boite, numero)
+         DELETE FROM relances r USING bon WHERE r.boite = bon.boite AND r.numero = bon.numero`,
+        [numero],
+      );
+    },
+
+    async noterLEnvoi(numero, { idCourriel, envoyeLe }) {
+      await pool.query(
+        `UPDATE commandes SET envoi_id_courriel = $2, envoyee_le = $3
+         WHERE numero = $1 AND (envoyee_le IS NULL OR envoyee_le > $3)`,
+        [numero, idCourriel, new Date(envoyeLe)],
+      );
+    },
+
+    async noterDesNouvelles(numero, recuLe) {
+      await pool.query(
+        `UPDATE commandes SET nouvelles_le = $2
+         WHERE numero = $1 AND (nouvelles_le IS NULL OR nouvelles_le < $2)`,
+        [numero, new Date(recuLe)],
+      );
+    },
+
+    async reserverLaRelance(numero, rang, faiteLe) {
+      const { rowCount } = await pool.query(
+        `INSERT INTO relances (boite, numero, rang, faite_le)
+         SELECT boite, numero, $2, $3 FROM commandes WHERE numero = $1
+         ON CONFLICT DO NOTHING`,
+        [numero, rang, new Date(faiteLe)],
+      );
+      return rowCount === 1;
+    },
+
+    async libererLaRelance(numero, rang) {
+      await pool.query(
+        `DELETE FROM relances r USING commandes c
+         WHERE c.numero = $1 AND r.boite = c.boite AND r.numero = c.numero AND r.rang = $2`,
+        [numero, rang],
+      );
     },
 
     async enregistrerLaReponse(numero, etat, reponseLe) {
@@ -79,12 +129,23 @@ export function creerLeJournalDesCommandesPostgres(pool: Pool): JournalDesComman
       // La date annoncée est relue en texte : un « date » de PostgreSQL deviendrait un minuit local.
       const { rows } = await pool.query(
         `SELECT numero, boite, devis, fournisseur, a, preparee_le, etat,
-                to_char(date_annoncee, 'YYYY-MM-DD') AS date_annoncee, reponse_le
+                to_char(date_annoncee, 'YYYY-MM-DD') AS date_annoncee, reponse_le,
+                envoi_id_courriel, envoyee_le, nouvelles_le
          FROM commandes WHERE boite = $1 ORDER BY preparee_le, numero`,
         [boite],
       );
+      const relances = await pool.query(
+        `SELECT numero, rang, faite_le FROM relances
+         WHERE boite = $1 AND numero IN (SELECT numero FROM commandes WHERE boite = $1)
+         ORDER BY rang`,
+        [boite],
+      );
       const lu = z.array(schemaDeLigne).safeParse(rows);
-      if (!lu.success) throw new StockCorrompu('Ligne du journal des commandes invalide.');
+      const faites = z.array(schemaDeRelance).safeParse(relances.rows);
+      if (!lu.success || !faites.success) {
+        throw new StockCorrompu('Ligne du journal des commandes invalide.');
+      }
+      const faitesLes = faites.data;
       return lu.data.map((ligne) => ({
         numero: ligne.numero,
         boite: ligne.boite,
@@ -94,6 +155,14 @@ export function creerLeJournalDesCommandesPostgres(pool: Pool): JournalDesComman
         prepareeLe: ligne.preparee_le.getTime(),
         etat: etatDeLaLigne(ligne),
         reponseLe: ligne.reponse_le?.getTime() ?? null,
+        envoi:
+          ligne.envoi_id_courriel === null || ligne.envoyee_le === null
+            ? null
+            : { idCourriel: ligne.envoi_id_courriel, envoyeLe: ligne.envoyee_le.getTime() },
+        nouvellesLe: ligne.nouvelles_le?.getTime() ?? null,
+        relances: faitesLes
+          .filter((relance) => relance.numero === ligne.numero)
+          .map(({ rang, faite_le }) => ({ rang, faiteLe: faite_le.getTime() })),
       }));
     },
   };

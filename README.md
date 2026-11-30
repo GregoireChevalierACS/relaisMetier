@@ -79,6 +79,8 @@ Pour commander les articles des devis signés, transférez l'export Excel des de
 
 Les réponses des fournisseurs, reçues dans `commandes@`, mettent à jour leur commande : confirmée, reportée ou en rupture, avec la date annoncée. Claude Haiku les classe (clé d'API nécessaire) ; le numéro de commande est lu dans le courriel. Une question ou une facture ne change rien et reste à traiter par l'équipe. Les commandes mises à jour figurent dans le compte rendu du tri, dans n8n.
 
+Une commande envoyée restée sans nouvelles de son fournisseur est relancée comme un devis : à J+3, J+10 puis J+21, en brouillon (`"relances": "brouillon"` sur la boîte `commandes`), ou par envoi si la boîte et l'interrupteur le permettent. Tout message du fournisseur qui cite la commande arrête ses relances.
+
 ### Alertes
 
 Quand un workflow échoue, le workflow d'erreur « Alerter l'administrateur » écrit à `ADRESSE_DE_L_ADMINISTRATEUR`, au plus une fois par heure et par cause (le service décide, n8n envoie). Par défaut, les alertes partent par GreenMail vers une adresse fictive ; pour un vrai serveur, décommentez dans `.env` les variables `SMTP_*` de `.env.example`, puis relancez la pile : `n8n-init` réenregistre l'identifiant SMTP à chaque démarrage.

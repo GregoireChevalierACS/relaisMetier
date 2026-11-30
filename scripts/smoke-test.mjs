@@ -135,9 +135,9 @@ console.log(
   `✔ Le workflow appelle le tri après chaque relevé : désactivé sans clé d'API, sauf l'export des commandes, transformé en bons (${String(tris.length)} boîtes).`,
 );
 
-// Puis les relances : actives pour la boîte d'où partent les devis, désactivées ailleurs, en
-// brouillon et sans échec. Les devis du jeu sont datés de 2027 : à l'heure réelle, aucun n'est
-// encore relançable.
+// Puis les relances : actives pour les boîtes d'où partent devis et commandes, désactivées
+// ailleurs, en brouillon et sans échec. Les pièces du jeu sont datées de 2027 : à l'heure réelle,
+// aucune n'est encore relançable.
 const relances = premiereExecution('POST /boites/:id/relancer');
 if (
   relances.length !== boites.corps.length ||
@@ -149,7 +149,7 @@ if (
   echouer(`les relances auraient dû être appelées pour chaque boîte : ${JSON.stringify(relances)}`);
 }
 console.log(
-  `✔ Le workflow appelle les relances après chaque tri : ${String(relances.filter(({ desactive }) => !desactive).length)} boîte(s) d'où partent les devis.`,
+  `✔ Le workflow appelle les relances après chaque tri : ${String(relances.filter(({ desactive }) => !desactive).length)} boîte(s) d'où partent devis ou commandes.`,
 );
 
 // Workflow d'erreur : une alerte par cause et par heure. Le lancement manuel injecte un échec

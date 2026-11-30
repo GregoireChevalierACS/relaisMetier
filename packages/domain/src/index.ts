@@ -51,7 +51,9 @@ export {
   dateEnToutesLettres,
   finDeValidite,
   objetDeLaRelance,
+  objetDeLaRelanceDeCommande,
   texteDeLaRelance,
+  texteDeLaRelanceDeCommande,
 } from './TexteDeRelance.js';
 export {
   messageDesBonsRefuses,

@@ -22,15 +22,16 @@ describe('genererLeJeu', async () => {
     expect(autre.get(FICHIER_DU_MANIFESTE)).not.toEqual(fichiers.get(FICHIER_DU_MANIFESTE));
   });
 
-  it('écrit 50 courriels reçus, 8 envois de devis, 4 réponses, 10 transferts, 8 devis, une variante, 2 exports et le manifeste', () => {
+  it('écrit 50 courriels reçus, 8 envois de devis, 6 bons envoyés, 4 réponses, 10 transferts, 8 devis, une variante, 2 exports et le manifeste', () => {
     expect([...fichiers.keys()].filter((c) => c.startsWith('courriels/'))).toHaveLength(50);
-    expect([...fichiers.keys()].filter((c) => c.startsWith('envoyes/'))).toHaveLength(8);
+    expect([...fichiers.keys()].filter((c) => c.startsWith('envoyes/devis/'))).toHaveLength(8);
+    expect([...fichiers.keys()].filter((c) => c.startsWith('envoyes/commandes/'))).toHaveLength(6);
     expect([...fichiers.keys()].filter((c) => c.startsWith('reponses/'))).toHaveLength(4);
     expect([...fichiers.keys()].filter((c) => c.startsWith('transferts/'))).toHaveLength(10);
     expect([...fichiers.keys()].filter((c) => c.endsWith('.pdf'))).toHaveLength(9);
     expect(fichiers.has(CHEMINS.devisSignes)).toBe(true);
     expect(fichiers.has(CHEMINS.contrats)).toBe(true);
-    expect(fichiers.size).toBe(84);
+    expect(fichiers.size).toBe(90);
   });
 
   it('écrit dans le manifeste l’empreinte de chaque autre fichier', () => {
@@ -183,12 +184,33 @@ describe('genererLeJeu', async () => {
     ]);
   });
 
+  it('envoie chaque bon depuis commandes@, et ne relance que celui resté sans nouvelles', () => {
+    const { bonsEnvoyes, relancesDesCommandes } = jeu.manifeste;
+    for (const envoi of bonsEnvoyes) {
+      const texte = fichiers.get(envoi.fichier)?.toString() ?? '';
+      expect(texte).toContain(`Message-ID: ${envoi.messageId}`);
+      expect(texte).toContain(`Subject: Commande ${envoi.commande}`);
+      expect(texte).toContain(`To: ${envoi.a}`);
+      expect(envoi.envoyeLe).toBe('2027-02-26T08:30:00.000Z');
+    }
+    expect(relancesDesCommandes.filter(({ jours }) => jours.length > 0)).toEqual([
+      {
+        commande: 'BC-2027-0003-1',
+        boite: 'commandes',
+        a: 'ventes@hydropieces.test',
+        jours: ['2027-03-01', '2027-03-08', '2027-03-19'],
+      },
+    ]);
+    expect(relancesDesCommandes).toHaveLength(bonsEnvoyes.length);
+  });
+
   it('attend l’état de chaque commande après les réponses de son fournisseur', () => {
     const [transfert] = jeu.manifeste.transfertsDExports;
     expect(transfert?.attendu.bons.map(({ numero, suivi }) => [numero, suivi])).toEqual([
       ['BC-2027-0001-1', { etat: 'delai', date: '2027-03-08' }],
       ['BC-2027-0001-2', { etat: 'rupture', date: '2027-03-12' }],
-      ['BC-2027-0003-1', { etat: 'confirmee', date: '2027-03-03' }],
+      // Sans nouvelles de son fournisseur : relancé (relancesDesCommandes).
+      ['BC-2027-0003-1', null],
       ['BC-2027-0005-1', { etat: 'rupture', date: '2027-03-19' }],
       ['BC-2027-0007-1', { etat: 'confirmee', date: '2027-03-05' }],
       ['BC-2027-0007-2', { etat: 'rupture', date: '2027-03-15' }],

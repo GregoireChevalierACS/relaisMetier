@@ -5,7 +5,9 @@ import {
   dateEnToutesLettres,
   finDeValidite,
   objetDeLaRelance,
+  objetDeLaRelanceDeCommande,
   texteDeLaRelance,
+  texteDeLaRelanceDeCommande,
 } from './TexteDeRelance.js';
 
 const DEVIS: DevisLu = {
@@ -86,6 +88,39 @@ describe('texteDeLaRelance', () => {
   it('propose un nouveau devis quand celui-ci n’est plus valable', () => {
     expect(texteDeLaRelance(3, DEVIS, '2027-03-04')).toContain(
       'Sa validité a pris fin le 3 mars 2027 : nous pouvons vous en établir un nouveau si votre projet tient toujours.',
+    );
+  });
+});
+
+describe('relance d’une commande', () => {
+  it('nomme la commande dans l’objet', () => {
+    expect(objetDeLaRelanceDeCommande('BC-2027-0003-1')).toBe('Relance : commande BC-2027-0003-1');
+  });
+
+  it.each([
+    [
+      1,
+      [
+        'Nous vous avons adressé le 26 février 2027 notre commande BC-2027-0003-1.',
+        'Pouvez-vous nous en confirmer la bonne réception, et la date de livraison ?',
+      ],
+    ],
+    [
+      2,
+      [
+        'Sans nouvelles de notre commande BC-2027-0003-1 du 26 février 2027, pouvez-vous nous dire où elle en est ?',
+      ],
+    ],
+    [
+      3,
+      [
+        'Notre commande BC-2027-0003-1 du 26 février 2027 attend toujours votre confirmation.',
+        'Sans réponse de votre part, nous devrons nous adresser à un autre fournisseur.',
+      ],
+    ],
+  ] as const)('écrit la relance %i', (rang, paragraphes) => {
+    expect(texteDeLaRelanceDeCommande(rang, 'BC-2027-0003-1', '2027-02-26')).toBe(
+      ['Bonjour,', ...paragraphes, 'Cordialement,'].join('\n\n'),
     );
   });
 });

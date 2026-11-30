@@ -163,6 +163,8 @@ describe('relancer', () => {
         devisEnvoyes: 1,
         pdfNonLus: 0,
         messagesDeClients: 0,
+        envoisDeCommandes: 0,
+        nouvellesDeFournisseurs: 0,
         enCours: 1,
         relances: 0,
         differees: 0,

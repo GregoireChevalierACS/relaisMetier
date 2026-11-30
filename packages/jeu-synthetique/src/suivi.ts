@@ -1,6 +1,7 @@
 // Le suivi des commandes (phase 6) : ce que les fournisseurs répondent aux bons du jeu, dans
-// l'ordre où ils le font. Un scénario écrit, et non tiré : chaque bon reçoit au moins une réponse,
-// certains deux, et la dernière qui annonce un état fait foi. Les réponses « autre » (question,
+// l'ordre où ils le font. Un scénario écrit, et non tiré : un bon reste sans nouvelles (il sera
+// relancé), les autres reçoivent une ou plusieurs réponses, et la dernière qui annonce un état fait
+// foi. Les réponses « autre » (question,
 // facture) ne changent pas la commande : elles sont laissées à l'humain.
 
 export type NatureDeReponse = 'confirme' | 'rupture' | 'delai' | 'autre';
@@ -32,7 +33,8 @@ export type ReponseDuScenario = ReponseCommune &
 export const SCENARIO_DES_FOURNISSEURS: readonly ReponseDuScenario[] = [
   { bon: 0, nature: 'confirme', le: '2027-02-26T13:10:00Z', date: '2027-03-04' },
   { bon: 1, nature: 'rupture', le: '2027-02-26T14:40:00Z', date: '2027-03-12' },
-  { bon: 2, nature: 'confirme', le: '2027-02-26T15:20:00Z', date: '2027-03-03' },
+  // Le bon de rang 2 n'a jamais de réponse ; celui de rang 5 est confirmé, puis en rupture.
+  { bon: 5, nature: 'confirme', le: '2027-02-26T15:20:00Z', date: '2027-03-03' },
   { bon: 3, nature: 'delai', le: '2027-02-26T16:05:00Z', date: '2027-03-10' },
   { bon: 4, nature: 'confirme', le: '2027-02-26T16:50:00Z', date: '2027-03-05' },
   { bon: 5, nature: 'rupture', le: '2027-02-26T17:30:00Z', date: '2027-03-15' },
