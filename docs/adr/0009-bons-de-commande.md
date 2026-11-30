@@ -16,9 +16,19 @@ Un devis signé demande de commander ses articles à chacun des fournisseurs con
 - **La configuration est versionnée et vérifiée au démarrage** : [config/commandes.json](../../config/commandes.json) décrit **une fois** la structure de l'export et chaque fournisseur (son nom tel que l'export l'écrit, son adresse, son gabarit, son modèle de bon) ; les modèles de [config/modeles/](../../config/modeles/) n'ont que leurs champs et tableaux, les sources leur sont ajoutées. Deux mises en page de démonstration : le bon standard, et celui de Distri'Therm. Les gabarits de [config/gabarits/](../../config/gabarits/) sont générés par le jeu synthétique (`pnpm generer:gabarits`), et un test vérifie que les fichiers versionnés sont ceux qu'il produit.
 - **Les refus sont des états, pas des pannes** (comme en phase 4) : expéditeur non autorisé, pas ou trop de classeurs, classeur illisible, export de structure inconnue, aucun article à commander. Un fournisseur absent de la configuration ou un bon invalide n'empêche pas les autres bons de l'export : le transfert est mis de côté avec un message qui dit lesquels sont prêts et lesquels passer à la main.
 
+### Suivi des réponses (même phase, second volet)
+
+- **La boîte d'où partent les commandes suit leurs réponses.** Un courriel de `commandes@` dont l'expéditeur est le fournisseur d'une commande de la boîte est d'abord **classé**, puis trié comme les autres : une rupture ou une question appellent toujours une réponse de l'artisan, en brouillon.
+- **Le numéro de la commande est lu dans le courriel** (`BC-2027-0001-2`), jamais donné par le modèle. Il doit désigner une et une seule commande de ce fournisseur.
+- **Claude Haiku ne fait que classer** : confirmée, rupture, report ou autre, et la date annoncée (AAAA-MM-JJ), en sortie structurée (`schemaDeClassement`). Une date qui n'en est pas une, ou qui précède la réponse, n'est pas crue.
+- **Une réponse « autre », ou incertaine, ne change rien** : elle reste au tri, donc à l'humain. Une réponse hors de son schéma consomme une tentative, comme pour le tri.
+- **La réponse la plus récente fait foi** : l'état n'est écrit que si la réponse est postérieure à la dernière enregistrée, condition placée dans l'`UPDATE` lui-même (migration 6). Les réponses peuvent donc être traitées dans n'importe quel ordre, et rejouées. Les commandes mises à jour figurent dans le compte rendu du tri (`commandes`), lisible dans n8n.
+
 ## Alternatives écartées
 
 - **Une nouvelle règle dans le moteur mensuel de FindAndFill** : ses règles additionnent des montants, et son type de cellule (en centimes) sert à l'éditeur et à l'aperçu de l'application de bureau. Un moteur voisin, de formulaires, garde les mêmes garanties sans rien changer pour elle.
 - **Écrire les bons avec ExcelJS dans relaisMetier** : plus court, mais sans la vérification de structure ni la provenance des valeurs, et le remplissage de gabarits est le métier de FindAndFill.
 - **Un compteur de bons en base** : un export rejoué aurait reçu de nouveaux numéros, et l'idempotence aurait demandé de retrouver le devis et le fournisseur de chaque bon déjà fait.
+- **Demander le numéro de commande au modèle** : un numéro inventé, ou celui d'une autre commande, mettrait à jour la mauvaise ligne sans que rien ne le trahisse. Le motif du numéro est fixe : il se lit sans modèle.
+- **Faire du classement un état du traitement** (« rupture » au lieu de « brouillon déposé ») : le tri a déjà ses états, et une rupture appelle aussi une réponse. Le suivi est un fait de plus, à côté.
 - **Un dossier surveillé** pour l'export : plus automatique, mais il faut un partage de fichiers entre le poste du logiciel de devis et le serveur ; le transfert par mail ne demande rien de plus que la phase 4.
