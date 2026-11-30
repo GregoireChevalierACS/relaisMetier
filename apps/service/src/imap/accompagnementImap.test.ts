@@ -7,6 +7,7 @@ import { HorlogeFixe, unInstant } from '@mailhelper/application/testing';
 import { creerLaBoiteImap, creerLeDepositaireImap, type ConnexionImap } from '@mailhelper/imap';
 import { creerLesCasDUsageDesBoites, creerLeTri, type BoiteGeree } from '@relaismetier/application';
 import {
+  ClasseurScripte,
   JournalEnMemoire,
   RedacteurDAccompagnementScripte,
   RedacteurScripte,
@@ -130,6 +131,7 @@ describe('accompagnement des devis transférés, par IMAP', async () => {
         trieur: new TrieurScripte(),
         redacteur: new RedacteurScripte(),
         redacteurDAccompagnement: redacteur,
+        classeur: new ClasseurScripte(),
       },
       signalerUnePanne,
     });

@@ -1,8 +1,10 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import {
+  schemaDeClassement,
   schemaDeRedaction,
   schemaDeTri,
+  type ClasseurDeReponses,
   type Redacteur,
   type RedacteurDAccompagnement,
   type Trieur,
@@ -31,6 +33,10 @@ const CADRE = `Tu travailles pour une petite entreprise d'artisans chauffagistes
 export const CONSIGNE_DE_TRI = `${CADRE}
 
 Décide si l'expéditeur attend une réponse écrite de l'entreprise. Une réponse est attendue pour une demande de devis, une question, une demande de rendez-vous ou de report, ou un fournisseur qui demande une décision (remplacer un article en rupture, par exemple). Elle ne l'est pas pour une simple information : confirmation de commande, report de livraison annoncé, notification automatique, lettre d'information, facture disponible.`;
+
+export const CONSIGNE_DE_CLASSEMENT = `${CADRE}
+
+Ce courriel est la réponse d'un fournisseur à une commande de l'entreprise. Classe-le : « confirme » si la commande est confirmée avec une date de livraison, « rupture » si un article manque jusqu'à une date, « delai » si la livraison est reportée à une date, « autre » pour tout le reste (question, facture, message sans état clair). Donne la date annoncée telle que le courriel l'écrit, au format AAAA-MM-JJ, ou null s'il n'en donne aucune. Ne devine jamais une date.`;
 
 export const consigneDeRedaction = (reponsesFrequentes: string): string => `${CADRE}
 
@@ -77,6 +83,30 @@ export function creerLeTrieurClaude(envoyer: EnvoyerAuModele, { modele }: Reglag
           max_tokens: 4_000,
           output_config: { effort: 'low', format },
           system: CONSIGNE_DE_TRI,
+          messages: [{ role: 'user', content: courrielPourLeModele(courriel) }],
+        }),
+      );
+    },
+  };
+}
+
+/**
+ * Le classement des réponses des fournisseurs : le petit modèle du tri, effort bas, sortie
+ * contrainte. Le numéro de la commande n'est pas demandé : il est lu dans le courriel.
+ */
+export function creerLeClasseurDeReponsesClaude(
+  envoyer: EnvoyerAuModele,
+  { modele }: ReglagesDuTri,
+): ClasseurDeReponses {
+  const format = zodOutputFormat(schemaDeClassement);
+  return {
+    async classer(courriel) {
+      return lireLaReponse(
+        await envoyer({
+          model: modele,
+          max_tokens: 4_000,
+          output_config: { effort: 'low', format },
+          system: CONSIGNE_DE_CLASSEMENT,
           messages: [{ role: 'user', content: courrielPourLeModele(courriel) }],
         }),
       );

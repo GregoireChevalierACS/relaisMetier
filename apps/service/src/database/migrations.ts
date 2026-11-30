@@ -139,6 +139,30 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
     descendre: 'DROP TABLE commandes;',
   },
+  {
+    numero: 6,
+    nom: 'suivi-des-commandes',
+    // La dernière réponse du fournisseur : son état, la date annoncée, et l'instant de la réponse,
+    // qui départage deux réponses (la plus récente fait foi).
+    monter: `
+      ALTER TABLE commandes
+        ADD COLUMN etat text NOT NULL DEFAULT 'preparee',
+        ADD COLUMN date_annoncee date,
+        ADD COLUMN reponse_le timestamptz(3),
+        ADD CONSTRAINT commandes_suivi_valide CHECK (
+          (etat = 'preparee' AND date_annoncee IS NULL AND reponse_le IS NULL)
+          OR (etat IN ('confirmee', 'rupture', 'delai')
+              AND date_annoncee IS NOT NULL AND reponse_le IS NOT NULL)
+        );
+    `,
+    descendre: `
+      ALTER TABLE commandes
+        DROP CONSTRAINT commandes_suivi_valide,
+        DROP COLUMN reponse_le,
+        DROP COLUMN date_annoncee,
+        DROP COLUMN etat;
+    `,
+  },
 ];
 
 /** Verrou consultatif pris par chaque migration : deux services qui démarrent ne migrent pas ensemble. */
