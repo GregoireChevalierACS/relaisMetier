@@ -73,3 +73,22 @@ export {
   type EtatDeCommande,
   type IssueDeLaReponse,
 } from './SuiviDeCommande.js';
+export {
+  cleDuCourrier,
+  courriersDuContrat,
+  echeanceDuContrat,
+  heureEnToutesLettres,
+  lireUneHeure,
+  lireUnJour,
+  messageDesContratsRefuses,
+  messageDuRefusDesContrats,
+  moisSuivant,
+  objetDuCourrier,
+  rendezVousEnToutesLettres,
+  texteDuCourrier,
+  type ContratLu,
+  type ContratRefuse,
+  type CourrierDuContrat,
+  type RefusDesContrats,
+  type RendezVous,
+} from './Rappel.js';
