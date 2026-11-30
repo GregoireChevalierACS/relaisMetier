@@ -21,6 +21,8 @@ export const BOITES = {
   'envoi-devis': `envoi-devis@${DOMAINE}`,
   /** Adresse dédiée : l'export des devis signés qu'on y transfère donne les bons de commande (phase 6). */
   'envoi-commandes': `envoi-commandes@${DOMAINE}`,
+  /** Adresse dédiée : l'export des contrats qu'on y transfère donne rappels et confirmations (phase 7). */
+  'envoi-contrats': `envoi-contrats@${DOMAINE}`,
 } as const;
 
 /** Qui transfère devis et exports aux adresses dédiées : la seule adresse dont elles acceptent les envois. */
