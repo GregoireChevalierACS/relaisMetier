@@ -115,24 +115,25 @@ console.log(
 );
 
 // Après chaque relevé, le tri est appelé pour chaque boîte. Sans clé, il se dit désactivé, sauf
-// pour l'adresse des commandes, qui n'en a pas besoin : l'export du jeu y donne ses bons.
+// pour les adresses des exports, qui n'en ont pas besoin : l'export des devis signés du jeu y
+// donne ses bons de commande, ceux des contrats leurs rappels et confirmations.
 const tris = premiereExecution('POST /boites/:id/trier');
 const actifs = tris.filter(({ desactive }) => desactive !== true);
 if (
   tris.length !== boites.corps.length ||
-  actifs.length !== 1 ||
-  // Sur une pile neuve (CI), l'export est traité ici ; sur une pile déjà relevée, il l'a été.
+  actifs.length !== 2 ||
+  // Sur une pile neuve (CI), les exports sont traités ici ; sur une pile déjà relevée, ils l'ont été.
   actifs.some(
     ({ traites, brouillons, misDeCote, aRetenter }) =>
       brouillons !== traites || misDeCote + aRetenter !== 0,
   )
 ) {
   echouer(
-    `le tri aurait dû être désactivé sans clé, sauf pour l'export des commandes : ${JSON.stringify(tris)}`,
+    `le tri aurait dû être désactivé sans clé, sauf pour les exports des commandes et des contrats : ${JSON.stringify(tris)}`,
   );
 }
 console.log(
-  `✔ Le workflow appelle le tri après chaque relevé : désactivé sans clé d'API, sauf l'export des commandes, transformé en bons (${String(tris.length)} boîtes).`,
+  `✔ Le workflow appelle le tri après chaque relevé : désactivé sans clé d'API, sauf les exports des commandes et des contrats, transformés en brouillons (${String(tris.length)} boîtes).`,
 );
 
 // Puis les relances : actives pour les boîtes d'où partent devis et commandes, désactivées
