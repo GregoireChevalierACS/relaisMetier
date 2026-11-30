@@ -45,3 +45,32 @@ export function texteDeLaRelance(rang: RangDeRelance, devis: DevisLu, aujourdhui
   }[rang];
   return ['Bonjour,', ...paragraphes, 'Cordialement,'].join('\n\n');
 }
+
+export const objetDeLaRelanceDeCommande = (numero: string): string =>
+  `Relance : commande ${numero}`;
+
+/**
+ * Le corps de la relance d'une commande restée sans nouvelles du fournisseur. La troisième est
+ * la dernière, et dit que l'entreprise se tournera vers un autre fournisseur.
+ */
+export function texteDeLaRelanceDeCommande(
+  rang: RangDeRelance,
+  numero: string,
+  envoyeeLe: Jour,
+): string {
+  const du = dateEnToutesLettres(envoyeeLe);
+  const paragraphes = {
+    1: [
+      `Nous vous avons adressé le ${du} notre commande ${numero}.`,
+      'Pouvez-vous nous en confirmer la bonne réception, et la date de livraison ?',
+    ],
+    2: [
+      `Sans nouvelles de notre commande ${numero} du ${du}, pouvez-vous nous dire où elle en est ?`,
+    ],
+    3: [
+      `Notre commande ${numero} du ${du} attend toujours votre confirmation.`,
+      'Sans réponse de votre part, nous devrons nous adresser à un autre fournisseur.',
+    ],
+  }[rang];
+  return ['Bonjour,', ...paragraphes, 'Cordialement,'].join('\n\n');
+}
