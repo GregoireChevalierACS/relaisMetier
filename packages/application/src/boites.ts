@@ -9,6 +9,7 @@ import { cleDeTraitement, etatInitial, type Traitement } from '@relaismetier/dom
 
 import type { AccompagnementDesDevis, LectureDesDevis } from './accompagnement.js';
 import type { PreparationDesCommandes } from './commandes.js';
+import type { PreparationDesRappels } from './rappels.js';
 import type { ExpediteurDeRelances, JournalDesCommandes, JournalDesTraitements } from './ports.js';
 
 /** Une boîte partagée de l'entreprise, avec ses trois accès (contrats tenus par mailHelper). */
@@ -36,6 +37,12 @@ export interface BoiteGeree {
    * transformés en bons de commande (l'export des devis signés joint), sans modèle de langage.
    */
   readonly commandes?: PreparationDesCommandes;
+  /**
+   * Présent pour l'adresse dédiée aux contrats d'entretien (phase 7) : ses courriels ne sont pas
+   * triés, mais transformés en rappels et confirmations (l'export des contrats joint), sans modèle
+   * de langage.
+   */
+  readonly rappels?: PreparationDesRappels;
   /**
    * Présent pour la boîte d'où partent les commandes (phase 6) : la réponse d'un fournisseur à
    * l'une d'elles est classée, et met la commande à jour, avant d'être triée comme les autres.

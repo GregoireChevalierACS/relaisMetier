@@ -227,3 +227,28 @@ export interface CommandeSuivie extends CommandePreparee {
   readonly nouvellesLe: number | null;
   readonly relances: readonly RelanceFaite[];
 }
+
+/** Un rappel ou une confirmation, réservé avant d'être déposé en brouillon. */
+export interface CourrierReserve {
+  /** `cleDuCourrier` : un rappel par échéance, une confirmation par rendez-vous. */
+  readonly cle: string;
+  /** La boîte où le brouillon est déposé. */
+  readonly boite: string;
+  readonly contrat: string;
+  readonly prepareLe: number;
+}
+
+/**
+ * Les rappels et confirmations préparés : ce qui garantit qu'aucun n'est préparé deux fois, d'un
+ * export au suivant. Contrat vérifié par `verifierLeContratDuJournalDesRappels`, pour la doublure
+ * en mémoire comme pour PostgreSQL.
+ */
+export interface JournalDesRappels {
+  /**
+   * Réserve un courrier avant de le déposer. Vrai si cet appel l'obtient ; faux s'il l'était déjà.
+   * Atomique : de deux préparations simultanées, une seule obtient le courrier.
+   */
+  reserverLeCourrier(courrier: CourrierReserve): Promise<boolean>;
+  /** Libère un courrier dont le dépôt a échoué : il sera retenté. */
+  libererLeCourrier(cle: string): Promise<void>;
+}

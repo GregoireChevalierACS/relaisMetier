@@ -34,3 +34,8 @@ export {
   uneCommande,
   verifierLeContratDuJournalDesCommandes,
 } from './commandes.js';
+export {
+  JournalDesRappelsEnMemoire,
+  unCourrierReserve,
+  verifierLeContratDuJournalDesRappels,
+} from './rappels.js';

@@ -25,7 +25,8 @@ import {
   type ProblemeDeConnexion,
 } from './boites.js';
 import { accompagnerLeDevis } from './accompagnement.js';
-import { preparerLesCommandes, type PreparationDesCommandes } from './commandes.js';
+import { preparerLesCommandes, type DependancesDesCommandes } from './commandes.js';
+import { preparerLesRappels } from './rappels.js';
 import type {
   ClasseurDeReponses,
   JournalDesTraitements,
@@ -123,6 +124,12 @@ async function enParallele<T, R>(
   return resultats;
 }
 
+/** Le traitement d'un export transféré à une adresse dédiée, quelle qu'elle soit. */
+type PreparerLExport = (
+  courriel: Courriel,
+  dependances: Omit<DependancesDesCommandes, 'preparation'>,
+) => Promise<EtatDeTraitement>;
+
 /** Une réponse du modèle hors de son schéma : un échec qui consomme une tentative, pas une panne. */
 class ReponseInvalide extends Error {
   override readonly name = 'ReponseInvalide';
@@ -137,22 +144,36 @@ export function creerLeTri({
 }: DependancesDuTri): CasDUsageDuTri {
   const parId = new Map(boites.map((boite) => [boite.id, boite]));
 
-  /** L'issue du tri d'un courriel. Les échecs consomment une tentative, jamais plus. */
-  /** L'export transféré à l'adresse dédiée aux commandes : des bons, sans modèle de langage. */
+  /**
+   * L'export transféré à une adresse dédiée, sans modèle de langage : des bons de commande (devis
+   * signés), ou des rappels et confirmations (contrats d'entretien).
+   */
   async function preparerUnExport(
-    preparation: PreparationDesCommandes,
+    preparer: PreparerLExport,
     traitement: Traitement,
     courriel: Courriel | undefined,
   ): Promise<EtatDeTraitement> {
     const tentatives = tentativesDe(traitement.etat);
     if (courriel === undefined)
       return apresUnEchec(tentatives, 'courriel introuvable dans la boîte');
-    return preparerLesCommandes(courriel, {
-      preparation,
+    return preparer(courriel, {
       horloge,
       signalerUnePanne,
       apresUnEchec: (cause) => apresUnEchec(tentatives, cause),
     });
+  }
+
+  /** L'export qu'attend la boîte, si c'est une adresse dédiée aux exports. */
+  function lExportDe({ commandes, rappels }: BoiteGeree): PreparerLExport | null {
+    if (commandes !== undefined) {
+      return (courriel, dependances) =>
+        preparerLesCommandes(courriel, { preparation: commandes, ...dependances });
+    }
+    if (rappels !== undefined) {
+      return (courriel, dependances) =>
+        preparerLesRappels(courriel, { preparation: rappels, ...dependances });
+    }
+    return null;
   }
 
   /**
@@ -246,16 +267,16 @@ export function creerLeTri({
     async trier(id) {
       const boite = parId.get(id);
       if (boite === undefined) return err({ kind: 'boite-inconnue' });
-      // Sans clé d'API, seule l'adresse des commandes, qui n'en a pas besoin, est traitée.
-      const { commandes } = boite;
+      // Sans clé d'API, seules les adresses des exports, qui n'en ont pas besoin, sont traitées.
+      const lExport = lExportDe(boite);
       const suivis: string[] = [];
       const noter = (suivi: string) => {
         suivis.push(suivi);
       };
       const traiterUn =
-        commandes !== undefined
+        lExport !== null
           ? (traitement: Traitement, courriel: Courriel | undefined) =>
-              preparerUnExport(commandes, traitement, courriel)
+              preparerUnExport(lExport, traitement, courriel)
           : modeles === null
             ? null
             : (traitement: Traitement, courriel: Courriel | undefined) =>
