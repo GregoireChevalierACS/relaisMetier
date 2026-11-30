@@ -194,6 +194,23 @@ export interface JournalDesCommandes {
    * réponses peuvent donc être traitées dans n'importe quel ordre, et rejouées.
    */
   enregistrerLaReponse(numero: string, etat: EtatSuivi, reponseLe: number): Promise<boolean>;
+  /** Note l'envoi du bon par l'équipe (vu dans « Envoyés ») : le premier envoi est gardé. */
+  noterLEnvoi(numero: string, envoi: EnvoiDeCommande): Promise<void>;
+  /** Note un message du fournisseur qui cite la commande : le plus récent est gardé. */
+  noterDesNouvelles(numero: string, recuLe: number): Promise<void>;
+  /**
+   * Réserve une relance de la commande avant de la faire. Vrai si cet appel l'obtient ; faux si
+   * elle l'était déjà, ou si la commande est inconnue. Atomique, comme pour les devis.
+   */
+  reserverLaRelance(numero: string, rang: RangDeRelance, faiteLe: number): Promise<boolean>;
+  /** Libère une relance dont le dépôt ou l'envoi a échoué : elle sera retentée. */
+  libererLaRelance(numero: string, rang: RangDeRelance): Promise<void>;
+}
+
+/** Le bon tel qu'il est parti : le message des « Envoyés », d'où partira la relance. */
+export interface EnvoiDeCommande {
+  readonly idCourriel: IdDeCourriel;
+  readonly envoyeLe: number;
 }
 
 /** Un état annoncé par le fournisseur : tout, sauf « préparée ». */
@@ -204,4 +221,9 @@ export interface CommandeSuivie extends CommandePreparee {
   readonly etat: EtatDeCommande;
   /** Instant de la réponse qui a donné cet état, ou null sans réponse. */
   readonly reponseLe: number | null;
+  /** Le premier envoi du bon, ou null tant que l'équipe ne l'a pas envoyé. */
+  readonly envoi: EnvoiDeCommande | null;
+  /** Le dernier message du fournisseur qui cite la commande, quel qu'il soit, ou null. */
+  readonly nouvellesLe: number | null;
+  readonly relances: readonly RelanceFaite[];
 }

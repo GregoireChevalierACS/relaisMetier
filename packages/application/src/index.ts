@@ -78,6 +78,7 @@ export type {
   ClasseurDeReponses,
   CommandePreparee,
   CommandeSuivie,
+  EnvoiDeCommande,
   EtatSuivi,
   JournalDesCommandes,
 } from './ports.js';

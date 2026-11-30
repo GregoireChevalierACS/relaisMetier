@@ -1,6 +1,15 @@
+import { unCourriel } from '@mailhelper/application/testing';
 import { describe, expect, it } from 'vitest';
 
-import type { CommandePreparee, CommandeSuivie, EtatSuivi, JournalDesCommandes } from '../ports.js';
+import type { RangDeRelance } from '@relaismetier/domain';
+
+import type {
+  CommandePreparee,
+  CommandeSuivie,
+  EnvoiDeCommande,
+  EtatSuivi,
+  JournalDesCommandes,
+} from '../ports.js';
 
 /** Journal des commandes en mémoire, tenu par le même contrat que PostgreSQL. */
 export class JournalDesCommandesEnMemoire implements JournalDesCommandes {
@@ -20,6 +29,41 @@ export class JournalDesCommandesEnMemoire implements JournalDesCommandes {
     }
     this.commandes.set(numero, { ...commande, etat, reponseLe });
     return Promise.resolve(true);
+  }
+
+  noterLEnvoi(numero: string, envoi: EnvoiDeCommande): Promise<void> {
+    const commande = this.commandes.get(numero);
+    if (commande !== undefined && (commande.envoi?.envoyeLe ?? Infinity) > envoi.envoyeLe) {
+      this.commandes.set(numero, { ...commande, envoi });
+    }
+    return Promise.resolve();
+  }
+
+  noterDesNouvelles(numero: string, recuLe: number): Promise<void> {
+    const commande = this.commandes.get(numero);
+    if (commande !== undefined && (commande.nouvellesLe ?? -Infinity) < recuLe) {
+      this.commandes.set(numero, { ...commande, nouvellesLe: recuLe });
+    }
+    return Promise.resolve();
+  }
+
+  reserverLaRelance(numero: string, rang: RangDeRelance, faiteLe: number): Promise<boolean> {
+    const commande = this.commandes.get(numero);
+    if (commande === undefined || commande.relances.some((relance) => relance.rang === rang)) {
+      return Promise.resolve(false);
+    }
+    const relances = [...commande.relances, { rang, faiteLe }].sort((a, b) => a.rang - b.rang);
+    this.commandes.set(numero, { ...commande, relances });
+    return Promise.resolve(true);
+  }
+
+  libererLaRelance(numero: string, rang: RangDeRelance): Promise<void> {
+    const commande = this.commandes.get(numero);
+    if (commande !== undefined) {
+      const relances = commande.relances.filter((relance) => relance.rang !== rang);
+      this.commandes.set(numero, { ...commande, relances });
+    }
+    return Promise.resolve();
   }
 
   libererLaCommande(numero: string): Promise<void> {
@@ -43,6 +87,9 @@ export const suivie = (commande: CommandePreparee): CommandeSuivie => ({
   ...commande,
   etat: { kind: 'preparee' },
   reponseLe: null,
+  envoi: null,
+  nouvellesLe: null,
+  relances: [],
 });
 
 export const uneCommande = (surcharge: Partial<CommandePreparee> = {}): CommandePreparee => ({
@@ -140,6 +187,62 @@ export function verifierLeContratDuJournalDesCommandes(
       const journal = await fabriquer();
       expect(await journal.enregistrerLaReponse('BC-9', CONFIRMEE, PREPAREE_LE)).toBe(false);
       expect(await journal.lireLesCommandes('commandes')).toEqual([]);
+    });
+
+    const unEnvoi = (envoyeLe: number, id = 'envoi-1'): EnvoiDeCommande => ({
+      idCourriel: unCourriel({ id }).id,
+      envoyeLe,
+    });
+    const faitsDe = async (journal: JournalDesCommandes) =>
+      (await journal.lireLesCommandes('commandes')).map(({ envoi, nouvellesLe, relances }) => ({
+        envoi,
+        nouvellesLe,
+        relances,
+      }));
+
+    it('garde le premier envoi du bon, et les dernières nouvelles du fournisseur', async () => {
+      const journal = await fabriquer();
+      await journal.reserverLaCommande(uneCommande());
+      await journal.noterLEnvoi('BC-2027-0001-1', unEnvoi(PREPAREE_LE + 2, 'relance'));
+      await journal.noterLEnvoi('BC-2027-0001-1', unEnvoi(PREPAREE_LE + 1));
+      await journal.noterLEnvoi('BC-2027-0001-1', unEnvoi(PREPAREE_LE + 3, 'autre'));
+      await journal.noterDesNouvelles('BC-2027-0001-1', PREPAREE_LE + 5);
+      await journal.noterDesNouvelles('BC-2027-0001-1', PREPAREE_LE + 4);
+      // Une commande inconnue n'est pas créée.
+      await journal.noterLEnvoi('BC-9', unEnvoi(PREPAREE_LE));
+      await journal.noterDesNouvelles('BC-9', PREPAREE_LE);
+      expect(await faitsDe(journal)).toEqual([
+        { envoi: unEnvoi(PREPAREE_LE + 1), nouvellesLe: PREPAREE_LE + 5, relances: [] },
+      ]);
+    });
+
+    it('réserve chaque relance d’une commande une fois, et la libère', async () => {
+      const journal = await fabriquer();
+      await journal.reserverLaCommande(uneCommande());
+      expect(await journal.reserverLaRelance('BC-2027-0001-1', 2, PREPAREE_LE + 2)).toBe(true);
+      expect(await journal.reserverLaRelance('BC-2027-0001-1', 1, PREPAREE_LE + 1)).toBe(true);
+      expect(await journal.reserverLaRelance('BC-2027-0001-1', 1, PREPAREE_LE + 3)).toBe(false);
+      expect(await journal.reserverLaRelance('BC-9', 1, PREPAREE_LE)).toBe(false);
+      expect((await faitsDe(journal))[0]?.relances).toEqual([
+        { rang: 1, faiteLe: PREPAREE_LE + 1 },
+        { rang: 2, faiteLe: PREPAREE_LE + 2 },
+      ]);
+      await journal.libererLaRelance('BC-2027-0001-1', 1);
+      await journal.libererLaRelance('BC-9', 1);
+      expect((await faitsDe(journal))[0]?.relances).toEqual([
+        { rang: 2, faiteLe: PREPAREE_LE + 2 },
+      ]);
+    });
+
+    it('ne donne une relance de commande qu’à une seule de plusieurs réservations', async () => {
+      const journal = await fabriquer();
+      await journal.reserverLaCommande(uneCommande());
+      const reponses = await Promise.all(
+        Array.from({ length: 5 }, () =>
+          journal.reserverLaRelance('BC-2027-0001-1', 1, PREPAREE_LE),
+        ),
+      );
+      expect(reponses.filter(Boolean)).toHaveLength(1);
     });
 
     it('oublie le suivi d’un bon libéré', async () => {

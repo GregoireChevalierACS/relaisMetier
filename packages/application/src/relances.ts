@@ -5,17 +5,22 @@ import {
   heuresAvant,
   ok,
   type Courriel,
+  type IdDeCourriel,
   type Result,
 } from '@mailhelper/domain';
 import {
   envoiPossible,
   jourDans,
+  numerosCites,
   objetDeLaRelance,
+  objetDeLaRelanceDeCommande,
   relanceDue,
   sequenceDeRelance,
   texteDeLaRelance,
+  texteDeLaRelanceDeCommande,
   type Calendrier,
   type FaitDeRelance,
+  type RangDeRelance,
 } from '@relaismetier/domain';
 
 import { estUnPdf, lireLeDevisJoint } from './accompagnement.js';
@@ -25,7 +30,14 @@ import {
   type BoiteGeree,
   type ProblemeDeConnexion,
 } from './boites.js';
-import type { DevisEnSuivi, EnvoiDeDevis, JournalDesRelances, MessageDUnClient } from './ports.js';
+import type {
+  CommandeSuivie,
+  DevisEnSuivi,
+  EnvoiDeDevis,
+  JournalDesRelances,
+  MessageDUnClient,
+  RelanceAEnvoyer,
+} from './ports.js';
 
 /** Ce qu'une relève des relances a fait, pour que l'exécution reste lisible dans n8n. */
 export interface CompteRenduDesRelances {
@@ -39,7 +51,11 @@ export interface CompteRenduDesRelances {
   readonly pdfNonLus: number;
   /** Messages récents reçus d'un client qui a un devis en suivi. */
   readonly messagesDeClients: number;
-  /** Devis dont la séquence est en cours : une relance au moins reste à faire. */
+  /** Messages envoyés récemment qui citent une commande de la boîte (le bon, ou sa relance). */
+  readonly envoisDeCommandes: number;
+  /** Messages récents d'un fournisseur qui citent l'une de ses commandes : des nouvelles. */
+  readonly nouvellesDeFournisseurs: number;
+  /** Devis et commandes dont la séquence est en cours : une relance au moins reste à faire. */
   readonly enCours: number;
   /** Relances faites par cette relève : brouillons déposés, ou messages envoyés. */
   readonly relances: number;
@@ -80,12 +96,30 @@ const SANS_RELANCE: CompteRenduDesRelances = {
   devisEnvoyes: 0,
   pdfNonLus: 0,
   messagesDeClients: 0,
+  envoisDeCommandes: 0,
+  nouvellesDeFournisseurs: 0,
   enCours: 0,
   relances: 0,
   differees: 0,
   dejaFaites: 0,
   echecs: 0,
 };
+
+/** Les faits d'une commande envoyée : son envoi, les nouvelles du fournisseur, ses relances. */
+const lesFaitsDeLaCommande = (
+  { nouvellesLe, relances }: CommandeSuivie,
+  envoyeLe: number,
+): FaitDeRelance[] => [
+  { kind: 'devis-envoye', instant: envoyeLe },
+  ...(nouvellesLe === null
+    ? []
+    : [{ kind: 'reponse-du-client', instant: nouvellesLe } satisfies FaitDeRelance]),
+  ...relances.map(({ rang, faiteLe }): FaitDeRelance => ({
+    kind: 'relance-faite',
+    rang,
+    instant: faiteLe,
+  })),
+];
 
 const lesFaits = ({
   premierEnvoi,
@@ -177,46 +211,127 @@ export function creerLesRelances({
 
       const aujourdhui = jourDans(calendrier.fuseau, maintenant);
       const { envoi } = lecture;
-      let compte = { enCours: 0, relances: 0, differees: 0, dejaFaites: 0, echecs: 0 };
-      for (const suivi of await journal.lireLesDevisEnSuivi(id, depuis)) {
-        const sequence = sequenceDeRelance(lesFaits(suivi), calendrier);
-        if (sequence.kind === 'en-cours') compte = { ...compte, enCours: compte.enCours + 1 };
-        const rang = relanceDue(sequence, aujourdhui);
-        if (rang === null) continue;
-        // Envoyée, une relance attend les heures de bureau ; elle n'est pas réservée d'ici là.
-        if (envoi !== undefined && !envoiPossible(maintenant, calendrier)) {
-          compte = { ...compte, differees: compte.differees + 1 };
-          continue;
-        }
+      const compte = { enCours: 0, relances: 0, differees: 0, dejaFaites: 0, echecs: 0 };
 
-        const { devis, idCourriel } = suivi.premierEnvoi;
-        const cle = { boite: id, numero: devis.numero, rang };
-        if (!(await journal.reserverLaRelance(cle, maintenant))) {
-          compte = { ...compte, dejaFaites: compte.dejaFaites + 1 };
-          continue;
+      /**
+       * Fait une relance due : envoyée, elle attend les heures de bureau (sans être réservée d'ici
+       * là) ; elle est réservée avant d'être déposée ou envoyée, et libérée si cela échoue.
+       */
+      const faire = async (relance: {
+        readonly reserver: () => Promise<boolean>;
+        readonly liberer: () => Promise<void>;
+        readonly preparer: () => RelanceAEnvoyer;
+        readonly enReponseA: IdDeCourriel;
+      }): Promise<void> => {
+        if (envoi !== undefined && !envoiPossible(maintenant, calendrier)) {
+          compte.differees += 1;
+          return;
+        }
+        if (!(await relance.reserver())) {
+          compte.dejaFaites += 1;
+          return;
         }
         try {
-          const client = creerCorrespondant({ nom: devis.client, adresse: devis.courrielDuClient });
-          if (!client.ok) throw new Error(`Adresse du client du devis ${devis.numero} invalide.`);
-          const relance = {
-            a: client.value,
-            objet: objetDeLaRelance(devis),
-            corps: texteDeLaRelance(rang, devis, aujourdhui),
-          };
+          const message = relance.preparer();
           if (envoi === undefined) {
             await boite.depositaire.deposer({
-              brouillon: { ...relance, enReponseA: idCourriel },
+              brouillon: { ...message, enReponseA: relance.enReponseA },
               piecesJointes: [],
             });
           } else {
-            await envoi.envoyer(relance);
+            await envoi.envoyer(message);
           }
-          compte = { ...compte, relances: compte.relances + 1 };
+          compte.relances += 1;
         } catch (erreur) {
           // Boîte ou serveur d'envoi injoignable… : la relance est libérée, et retentée.
           signalerUnePanne(erreur);
-          await journal.libererLaRelance(cle);
-          compte = { ...compte, echecs: compte.echecs + 1 };
+          await relance.liberer();
+          compte.echecs += 1;
+        }
+      };
+      const suivre = (sequence: ReturnType<typeof sequenceDeRelance>): RangDeRelance | null => {
+        if (sequence.kind === 'en-cours') compte.enCours += 1;
+        return relanceDue(sequence, aujourdhui);
+      };
+
+      for (const suivi of await journal.lireLesDevisEnSuivi(id, depuis)) {
+        const rang = suivre(sequenceDeRelance(lesFaits(suivi), calendrier));
+        if (rang === null) continue;
+        const { devis, idCourriel } = suivi.premierEnvoi;
+        const cle = { boite: id, numero: devis.numero, rang };
+        await faire({
+          reserver: () => journal.reserverLaRelance(cle, maintenant),
+          liberer: () => journal.libererLaRelance(cle),
+          preparer: () => {
+            const client = creerCorrespondant({
+              nom: devis.client,
+              adresse: devis.courrielDuClient,
+            });
+            if (!client.ok) throw new Error(`Adresse du client du devis ${devis.numero} invalide.`);
+            return {
+              a: client.value,
+              objet: objetDeLaRelance(devis),
+              corps: texteDeLaRelance(rang, devis, aujourdhui),
+            };
+          },
+          enReponseA: idCourriel,
+        });
+      }
+
+      // Les commandes de la boîte (phase 6) : le bon envoyé ouvre la séquence, toute nouvelle du
+      // fournisseur qui cite la commande l'arrête, et les mêmes règles s'appliquent.
+      let envoisDeCommandes = 0;
+      let nouvellesDeFournisseurs = 0;
+      const { suiviDesCommandes } = boite;
+      if (suiviDesCommandes !== undefined) {
+        const commandes = suiviDesCommandes.journal;
+        const cites = ({ objet, corps }: Courriel) => numerosCites(`${objet}\n${corps}`);
+        const connues = new Map(
+          (await commandes.lireLesCommandes(id)).map((commande) => [commande.numero, commande]),
+        );
+        for (const courriel of envoyes) {
+          for (const numero of cites(courriel).filter((cite) => connues.has(cite))) {
+            await commandes.noterLEnvoi(numero, {
+              idCourriel: courriel.id,
+              envoyeLe: courriel.recuLe,
+            });
+            envoisDeCommandes += 1;
+          }
+        }
+        for (const courriel of recus) {
+          const de = courriel.expediteur.adresse.toLowerCase();
+          for (const numero of cites(courriel)) {
+            if (connues.get(numero)?.a.toLowerCase() !== de) continue;
+            await commandes.noterDesNouvelles(numero, courriel.recuLe);
+            nouvellesDeFournisseurs += 1;
+          }
+        }
+        for (const commande of await commandes.lireLesCommandes(id)) {
+          const envoiDuBon = commande.envoi;
+          if (envoiDuBon === null) continue;
+          const rang = suivre(
+            sequenceDeRelance(lesFaitsDeLaCommande(commande, envoiDuBon.envoyeLe), calendrier),
+          );
+          if (rang === null) continue;
+          const { numero } = commande;
+          await faire({
+            reserver: () => commandes.reserverLaRelance(numero, rang, maintenant),
+            liberer: () => commandes.libererLaRelance(numero, rang),
+            preparer: () => {
+              const fournisseur = creerCorrespondant({ nom: null, adresse: commande.a });
+              if (!fournisseur.ok) throw new Error(`Adresse du fournisseur de ${numero} invalide.`);
+              return {
+                a: fournisseur.value,
+                objet: objetDeLaRelanceDeCommande(numero),
+                corps: texteDeLaRelanceDeCommande(
+                  rang,
+                  numero,
+                  jourDans(calendrier.fuseau, envoiDuBon.envoyeLe),
+                ),
+              };
+            },
+            enReponseA: envoiDuBon.idCourriel,
+          });
         }
       }
 
@@ -227,6 +342,8 @@ export function creerLesRelances({
         devisEnvoyes: envois.length,
         pdfNonLus,
         messagesDeClients: messages.length,
+        envoisDeCommandes,
+        nouvellesDeFournisseurs,
       });
     },
   };
