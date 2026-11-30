@@ -33,6 +33,14 @@ export interface ConfigurationDeBoite {
     readonly expediteursAutorises: readonly string[];
   } | null;
   /**
+   * Présent pour l'adresse dédiée aux contrats d'entretien : l'export qu'on y transfère chaque mois
+   * donne les rappels et confirmations de rendez-vous, déposés dans la boîte `brouillonsDans`.
+   */
+  readonly rappels: {
+    readonly brouillonsDans: string;
+    readonly expediteursAutorises: readonly string[];
+  } | null;
+  /**
    * Pour la boîte d'où partent les devis : les devis PDF de ses « Envoyés » sont relancés tant
    * que le client ne répond pas, en brouillon ou par envoi (interrupteur ouvert). false sinon.
    */
@@ -77,6 +85,7 @@ const schemaDeBoite = z.strictObject({
   }),
   accompagnement: schemaDAdresseDediee.nullable().default(null),
   commandes: schemaDAdresseDediee.nullable().default(null),
+  rappels: schemaDAdresseDediee.nullable().default(null),
   relances: z
     .union([z.literal(false), z.literal('brouillon'), z.literal('envoi')], {
       error: 'doit valoir false, "brouillon" ou "envoi"',
@@ -92,6 +101,12 @@ const schemaDeBoite = z.strictObject({
     .default(null),
 });
 
+/** Les usages d'une adresse dédiée : on y transfère un document, les brouillons partent d'ailleurs. */
+const CHAMPS_DEDIES = ['accompagnement', 'commandes', 'rappels'] as const;
+
+const estDediee = (boite: Pick<z.infer<typeof schemaDeBoite>, (typeof CHAMPS_DEDIES)[number]>) =>
+  CHAMPS_DEDIES.some((champ) => boite[champ] !== null);
+
 const schemaDesBoites = z
   .array(schemaDeBoite)
   .min(1, { error: 'doit décrire au moins une boîte' })
@@ -100,18 +115,17 @@ const schemaDesBoites = z
   })
   .superRefine((boites, contexte) => {
     // Les brouillons d'une adresse dédiée partent d'une autre boîte décrite, ordinaire.
-    const ordinaires = new Set(
-      boites.filter((b) => b.accompagnement === null && b.commandes === null).map(({ id }) => id),
-    );
+    const ordinaires = new Set(boites.filter((b) => !estDediee(b)).map(({ id }) => id));
     for (const [index, boite] of boites.entries()) {
-      if (boite.accompagnement !== null && boite.commandes !== null) {
+      const champs = CHAMPS_DEDIES.filter((champ) => boite[champ] !== null);
+      if (champs.length > 1) {
         contexte.addIssue({
           code: 'custom',
-          path: [index, 'commandes'],
-          message: 'ne peut accompagner les devis et préparer les commandes à la fois',
+          path: [index],
+          message: `ne peut servir qu’à un seul usage dédié (${champs.join(', ')})`,
         });
       }
-      for (const champ of ['accompagnement', 'commandes'] as const) {
+      for (const champ of CHAMPS_DEDIES) {
         const dediee = boite[champ];
         if (dediee !== null && !ordinaires.has(dediee.brouillonsDans)) {
           contexte.addIssue({
@@ -125,8 +139,9 @@ const schemaDesBoites = z
   })
   .superRefine((boites, contexte) => {
     // L'adresse dédiée n'envoie rien elle-même : ses devis partent de la boîte des brouillons.
-    for (const [index, { accompagnement, commandes, relances, smtp }] of boites.entries()) {
-      if ((accompagnement !== null || commandes !== null) && relances !== false) {
+    for (const [index, boite] of boites.entries()) {
+      const { relances, smtp } = boite;
+      if (estDediee(boite) && relances !== false) {
         contexte.addIssue({
           code: 'custom',
           path: [index, 'relances'],

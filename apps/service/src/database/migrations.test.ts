@@ -39,6 +39,7 @@ describe('migrations', () => {
       'devis_envoyes',
       'messages_des_clients',
       'migrations',
+      'rappels',
       'relances',
       'traitements',
     ]);

@@ -1,0 +1,18 @@
+{
+  "export": {
+    "onglet": "Contrats",
+    "entetes": [
+      "N° contrat",
+      "Client",
+      "Adresse",
+      "Code postal",
+      "Commune",
+      "Téléphone",
+      "Courriel",
+      "Équipement",
+      "Dernière visite",
+      "Rendez-vous",
+      "Heure du rendez-vous"
+    ]
+  }
+}
