@@ -62,3 +62,12 @@ export {
   type BonRefuse,
   type RefusDeLExport,
 } from './Commande.js';
+export {
+  descriptionDuSuivi,
+  issueDeLaReponse,
+  numerosCites,
+  type ClassementDeReponse,
+  type EtatAnnonce,
+  type EtatDeCommande,
+  type IssueDeLaReponse,
+} from './SuiviDeCommande.js';
