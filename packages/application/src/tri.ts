@@ -9,6 +9,10 @@ import {
 } from '@mailhelper/domain';
 import {
   apresUnEchec,
+  descriptionDuSuivi,
+  issueDeLaReponse,
+  jourDans,
+  numerosCites,
   tentativesDe,
   type EtatDeTraitement,
   type Traitement,
@@ -23,19 +27,22 @@ import {
 import { accompagnerLeDevis } from './accompagnement.js';
 import { preparerLesCommandes, type PreparationDesCommandes } from './commandes.js';
 import type {
+  ClasseurDeReponses,
   JournalDesTraitements,
   Redacteur,
   RedacteurDAccompagnement,
   Trieur,
 } from './ports.js';
 import { deciderDuTri } from './decision.js';
-import { schemaDeRedaction } from './schemasDuModele.js';
+import { schemaDeClassement, schemaDeRedaction } from './schemasDuModele.js';
 
 /** Les modèles : un petit pour trier, un plus grand pour rédiger réponses et accompagnements. */
 export interface Modeles {
   readonly trieur: Trieur;
   readonly redacteur: Redacteur;
   readonly redacteurDAccompagnement: RedacteurDAccompagnement;
+  /** Classe les réponses des fournisseurs aux commandes (petit modèle). */
+  readonly classeur: ClasseurDeReponses;
 }
 
 export interface DependancesDuTri {
@@ -61,6 +68,8 @@ export interface CompteRenduDeTri {
   readonly misDeCote: number;
   /** Pourquoi chacun a été mis de côté : le message laissé à l'équipe, lisible dans n8n. */
   readonly causes: readonly string[];
+  /** Les commandes mises à jour par la réponse de leur fournisseur, lisibles dans n8n. */
+  readonly commandes: readonly string[];
 }
 
 export interface CasDUsageDuTri {
@@ -84,6 +93,17 @@ const RIEN: CompteRenduDeTri = {
   aRetenter: 0,
   misDeCote: 0,
   causes: [],
+  commandes: [],
+};
+
+/** Une date de la forme AAAA-MM-JJ, et qui existe : « 2027-02-30 » n'en est pas une. */
+const estUnJour = (texte: string): boolean => {
+  const instant = Date.parse(`${texte}T00:00:00Z`);
+  return (
+    /^\d{4}-\d{2}-\d{2}$/u.test(texte) &&
+    Number.isFinite(instant) &&
+    new Date(instant).toISOString().startsWith(texte)
+  );
 };
 
 /** Traite les éléments avec au plus `limite` traitements simultanés, dans l'ordre. */
@@ -101,6 +121,11 @@ async function enParallele<T, R>(
   }
   await Promise.all(Array.from({ length: Math.min(limite, elements.length) }, ouvrier));
   return resultats;
+}
+
+/** Une réponse du modèle hors de son schéma : un échec qui consomme une tentative, pas une panne. */
+class ReponseInvalide extends Error {
+  override readonly name = 'ReponseInvalide';
 }
 
 export function creerLeTri({
@@ -130,11 +155,46 @@ export function creerLeTri({
     });
   }
 
+  /**
+   * La réponse d'un fournisseur à l'une de ses commandes : classée par le modèle, elle met la
+   * commande à jour si l'issue est sûre (`issueDeLaReponse`). Le courriel est ensuite trié comme
+   * les autres : une rupture ou une question appellent une réponse de l'artisan.
+   */
+  async function suivreLaCommande(
+    classeur: ClasseurDeReponses,
+    boite: BoiteGeree,
+    courriel: Courriel,
+    noter: (suivi: string) => void,
+  ): Promise<void> {
+    const { suiviDesCommandes: suivi } = boite;
+    if (suivi === undefined) return;
+    const de = courriel.expediteur.adresse.toLowerCase();
+    const siennes = (await suivi.journal.lireLesCommandes(boite.id)).filter(
+      ({ a }) => a.toLowerCase() === de,
+    );
+    if (siennes.length === 0) return;
+    const classement = schemaDeClassement.safeParse(await classeur.classer(courriel));
+    if (!classement.success) throw new ReponseInvalide('réponse du classement invalide');
+    const { nature, date } = classement.data;
+    const issue = issueDeLaReponse(
+      numerosCites(`${courriel.objet}\n${courriel.corps}`),
+      new Set(siennes.map(({ numero }) => numero)),
+      // Une date qui n'en est pas une n'est pas crue : la réponse reste à l'humain.
+      { nature, date: date !== null && estUnJour(date) ? date : null },
+      jourDans(suivi.fuseau, courriel.recuLe),
+    );
+    if (issue.kind !== 'mise-a-jour') return;
+    if (await suivi.journal.enregistrerLaReponse(issue.numero, issue.etat, courriel.recuLe)) {
+      noter(descriptionDuSuivi(issue.numero, issue.etat));
+    }
+  }
+
   async function traiter(
-    { trieur, redacteur, redacteurDAccompagnement }: Modeles,
+    { trieur, redacteur, redacteurDAccompagnement, classeur }: Modeles,
     boite: BoiteGeree,
     traitement: Traitement,
     courriel: Courriel | undefined,
+    noter: (suivi: string) => void,
   ): Promise<EtatDeTraitement> {
     const tentatives = tentativesDe(traitement.etat);
     if (courriel === undefined)
@@ -150,8 +210,11 @@ export function creerLeTri({
       });
     }
 
-    let etape = 'tri';
+    let etape = 'classement';
     try {
+      await suivreLaCommande(classeur, boite, courriel, noter);
+
+      etape = 'tri';
       // Les règles de mailHelper l'emportent toujours sur le modèle (deciderDuTri).
       const decision = deciderDuTri(courriel, await trieur.trier(courriel));
       if (decision.kind === 'reponse-invalide') {
@@ -172,6 +235,7 @@ export function creerLeTri({
       await boite.depositaire.deposer({ brouillon: brouillon.value, piecesJointes: [] });
       return { kind: 'brouillon-depose', motif: decision.motif };
     } catch (erreur) {
+      if (erreur instanceof ReponseInvalide) return apresUnEchec(tentatives, erreur.message);
       // Modèle indisponible, refus, boîte injoignable… : retenté au prochain tri.
       signalerUnePanne(erreur);
       return apresUnEchec(tentatives, `échec : ${etape}`);
@@ -184,6 +248,10 @@ export function creerLeTri({
       if (boite === undefined) return err({ kind: 'boite-inconnue' });
       // Sans clé d'API, seule l'adresse des commandes, qui n'en a pas besoin, est traitée.
       const { commandes } = boite;
+      const suivis: string[] = [];
+      const noter = (suivi: string) => {
+        suivis.push(suivi);
+      };
       const traiterUn =
         commandes !== undefined
           ? (traitement: Traitement, courriel: Courriel | undefined) =>
@@ -191,7 +259,7 @@ export function creerLeTri({
           : modeles === null
             ? null
             : (traitement: Traitement, courriel: Courriel | undefined) =>
-                traiter(modeles, boite, traitement, courriel);
+                traiter(modeles, boite, traitement, courriel, noter);
       if (traiterUn === null) return ok({ ...RIEN, desactive: true });
 
       const maintenant = horloge.maintenant();
@@ -232,6 +300,7 @@ export function creerLeTri({
         aRetenter: compter('a-trier'),
         misDeCote: compter('mis-de-cote'),
         causes: etats.flatMap((etat) => (etat.kind === 'mis-de-cote' ? [etat.cause] : [])),
+        commandes: suivis,
       });
     },
   };

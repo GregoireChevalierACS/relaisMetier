@@ -6,7 +6,12 @@ export {
   type FabriqueDeJournal,
 } from './contratDuJournal.js';
 export { JournalEnMemoire, journalEnPanne } from './journalEnMemoire.js';
-export { RedacteurDAccompagnementScripte, RedacteurScripte, TrieurScripte } from './modeles.js';
+export {
+  ClasseurScripte,
+  RedacteurDAccompagnementScripte,
+  RedacteurScripte,
+  TrieurScripte,
+} from './modeles.js';
 export { JournalDesAlertesEnMemoire, verifierLeContratDuJournalDesAlertes } from './alertes.js';
 export {
   apres,
@@ -25,6 +30,7 @@ export {
 } from './relances.js';
 export {
   JournalDesCommandesEnMemoire,
+  suivie,
   uneCommande,
   verifierLeContratDuJournalDesCommandes,
 } from './commandes.js';

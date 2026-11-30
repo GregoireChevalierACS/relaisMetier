@@ -1,7 +1,7 @@
 import type { Courriel } from '@mailhelper/domain';
 import type { DevisLu } from '@relaismetier/domain';
 
-import type { Redacteur, RedacteurDAccompagnement, Trieur } from '../ports.js';
+import type { ClasseurDeReponses, Redacteur, RedacteurDAccompagnement, Trieur } from '../ports.js';
 
 /** Réponse écrite à l'avance, ou panne (une Error est levée au lieu d'être renvoyée). */
 type Reponse = unknown;
@@ -54,6 +54,19 @@ export class RedacteurScripte extends ModeleScripte implements Redacteur {
   }
 
   rediger(courriel: Courriel): Promise<unknown> {
+    return this.repondre(courriel);
+  }
+}
+
+export class ClasseurScripte extends ModeleScripte implements ClasseurDeReponses {
+  constructor(
+    reponses: ReadonlyMap<string, Reponse> = new Map(),
+    parDefaut: Reponse = { nature: 'autre', date: null },
+  ) {
+    super(reponses, parDefaut);
+  }
+
+  classer(courriel: Courriel): Promise<unknown> {
     return this.repondre(courriel);
   }
 }

@@ -19,6 +19,7 @@ import {
 } from './accompagnement.js';
 import { creerLesCasDUsageDesBoites } from './boites.js';
 import {
+  ClasseurScripte,
   apres,
   JournalEnMemoire,
   MODELE,
@@ -331,6 +332,7 @@ describe('trier l’adresse dédiée aux devis', () => {
         trieur,
         redacteur: new RedacteurScripte(),
         redacteurDAccompagnement: new RedacteurDAccompagnementScripte(),
+        classeur: new ClasseurScripte(),
       },
       signalerUnePanne,
     });
@@ -345,6 +347,7 @@ describe('trier l’adresse dédiée aux devis', () => {
         aRetenter: 0,
         misDeCote: 1,
         causes: [expect.stringContaining('libellés introuvables : « Total TTC »')],
+        commandes: [],
       },
     });
     // Le tri par le modèle n'a pas lieu, et rien n'est déposé dans la boîte dédiée elle-même.
@@ -393,6 +396,7 @@ describe('trier l’adresse dédiée aux devis', () => {
           new Map(),
           new Error('panne'),
         ),
+        classeur: new ClasseurScripte(),
       },
       signalerUnePanne,
     });

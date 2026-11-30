@@ -1,15 +1,24 @@
 import { describe, expect, it } from 'vitest';
 
-import type { CommandePreparee, JournalDesCommandes } from '../ports.js';
+import type { CommandePreparee, CommandeSuivie, EtatSuivi, JournalDesCommandes } from '../ports.js';
 
 /** Journal des commandes en mémoire, tenu par le même contrat que PostgreSQL. */
 export class JournalDesCommandesEnMemoire implements JournalDesCommandes {
-  private readonly commandes = new Map<string, CommandePreparee>();
+  private readonly commandes = new Map<string, CommandeSuivie>();
 
   reserverLaCommande(commande: CommandePreparee): Promise<boolean> {
     // Synchrone entre deux await : rien ne peut s'intercaler, comme une contrainte d'unicité.
     if (this.commandes.has(commande.numero)) return Promise.resolve(false);
-    this.commandes.set(commande.numero, commande);
+    this.commandes.set(commande.numero, suivie(commande));
+    return Promise.resolve(true);
+  }
+
+  enregistrerLaReponse(numero: string, etat: EtatSuivi, reponseLe: number): Promise<boolean> {
+    const commande = this.commandes.get(numero);
+    if (commande === undefined || (commande.reponseLe ?? -Infinity) >= reponseLe) {
+      return Promise.resolve(false);
+    }
+    this.commandes.set(numero, { ...commande, etat, reponseLe });
     return Promise.resolve(true);
   }
 
@@ -18,7 +27,7 @@ export class JournalDesCommandesEnMemoire implements JournalDesCommandes {
     return Promise.resolve();
   }
 
-  lireLesCommandes(boite: string): Promise<readonly CommandePreparee[]> {
+  lireLesCommandes(boite: string): Promise<readonly CommandeSuivie[]> {
     return Promise.resolve(
       [...this.commandes.values()]
         .filter((commande) => commande.boite === boite)
@@ -28,6 +37,13 @@ export class JournalDesCommandesEnMemoire implements JournalDesCommandes {
 }
 
 const PREPAREE_LE = Date.parse('2027-02-26T08:00:00Z');
+
+/** Une commande telle qu'elle est préparée : sans réponse du fournisseur. */
+export const suivie = (commande: CommandePreparee): CommandeSuivie => ({
+  ...commande,
+  etat: { kind: 'preparee' },
+  reponseLe: null,
+});
 
 export const uneCommande = (surcharge: Partial<CommandePreparee> = {}): CommandePreparee => ({
   numero: 'BC-2027-0001-1',
@@ -51,7 +67,7 @@ export function verifierLeContratDuJournalDesCommandes(
       expect(
         await journal.reserverLaCommande(uneCommande({ a: 'autre@exemple.test', devis: 'D-9' })),
       ).toBe(false);
-      expect(await journal.lireLesCommandes('commandes')).toEqual([uneCommande()]);
+      expect(await journal.lireLesCommandes('commandes')).toEqual([suivie(uneCommande())]);
     });
 
     it('rend les commandes de la boîte, de la plus ancienne à la plus récente', async () => {
@@ -62,11 +78,9 @@ export function verifierLeContratDuJournalDesCommandes(
       await journal.reserverLaCommande(memeInstant);
       await journal.reserverLaCommande(uneCommande());
       await journal.reserverLaCommande(uneCommande({ numero: 'BC-9', boite: 'devis' }));
-      expect(await journal.lireLesCommandes('commandes')).toEqual([
-        uneCommande(),
-        memeInstant,
-        plusTard,
-      ]);
+      expect(await journal.lireLesCommandes('commandes')).toEqual(
+        [uneCommande(), memeInstant, plusTard].map(suivie),
+      );
     });
 
     it('ne donne un bon qu’à une seule de plusieurs réservations simultanées', async () => {
@@ -83,8 +97,58 @@ export function verifierLeContratDuJournalDesCommandes(
       await journal.reserverLaCommande(uneCommande());
       await journal.reserverLaCommande(autre);
       await journal.libererLaCommande('BC-2027-0001-1');
-      expect(await journal.lireLesCommandes('commandes')).toEqual([autre]);
+      expect(await journal.lireLesCommandes('commandes')).toEqual([suivie(autre)]);
       expect(await journal.reserverLaCommande(uneCommande())).toBe(true);
+    });
+
+    const CONFIRMEE: EtatSuivi = { kind: 'confirmee', livraisonLe: '2027-03-04' };
+    const REPORTEE: EtatSuivi = { kind: 'delai', livraisonLe: '2027-03-08' };
+    const EN_RUPTURE: EtatSuivi = { kind: 'rupture', disponibleLe: '2027-03-12' };
+    const etatDe = async (journal: JournalDesCommandes) =>
+      (await journal.lireLesCommandes('commandes')).map(({ etat, reponseLe }) => ({
+        etat,
+        reponseLe,
+      }));
+
+    it('enregistre la réponse du fournisseur, et la relit à l’identique', async () => {
+      const journal = await fabriquer();
+      await journal.reserverLaCommande(uneCommande());
+      for (const etat of [CONFIRMEE, REPORTEE, EN_RUPTURE]) {
+        const reponseLe = PREPAREE_LE + (etat === CONFIRMEE ? 1 : etat === REPORTEE ? 2 : 3);
+        expect(await journal.enregistrerLaReponse('BC-2027-0001-1', etat, reponseLe)).toBe(true);
+        expect(await etatDe(journal)).toEqual([{ etat, reponseLe }]);
+      }
+    });
+
+    it('garde la réponse la plus récente, quel que soit l’ordre de traitement', async () => {
+      const journal = await fabriquer();
+      await journal.reserverLaCommande(uneCommande());
+      expect(await journal.enregistrerLaReponse('BC-2027-0001-1', REPORTEE, PREPAREE_LE + 2)).toBe(
+        true,
+      );
+      // Plus ancienne, ou rejouée : rien ne change.
+      expect(await journal.enregistrerLaReponse('BC-2027-0001-1', CONFIRMEE, PREPAREE_LE + 1)).toBe(
+        false,
+      );
+      expect(
+        await journal.enregistrerLaReponse('BC-2027-0001-1', EN_RUPTURE, PREPAREE_LE + 2),
+      ).toBe(false);
+      expect(await etatDe(journal)).toEqual([{ etat: REPORTEE, reponseLe: PREPAREE_LE + 2 }]);
+    });
+
+    it('ignore la réponse à une commande inconnue', async () => {
+      const journal = await fabriquer();
+      expect(await journal.enregistrerLaReponse('BC-9', CONFIRMEE, PREPAREE_LE)).toBe(false);
+      expect(await journal.lireLesCommandes('commandes')).toEqual([]);
+    });
+
+    it('oublie le suivi d’un bon libéré', async () => {
+      const journal = await fabriquer();
+      await journal.reserverLaCommande(uneCommande());
+      await journal.enregistrerLaReponse('BC-2027-0001-1', CONFIRMEE, PREPAREE_LE + 1);
+      await journal.libererLaCommande('BC-2027-0001-1');
+      await journal.reserverLaCommande(uneCommande());
+      expect(await etatDe(journal)).toEqual([{ etat: { kind: 'preparee' }, reponseLe: null }]);
     });
   });
 }

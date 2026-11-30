@@ -2,6 +2,8 @@ import type { Correspondant, Courriel, IdDeCourriel } from '@mailhelper/domain';
 import type {
   CleDeTraitement,
   DevisLu,
+  EtatAnnonce,
+  EtatDeCommande,
   EtatDeTraitement,
   RangDeRelance,
   Traitement,
@@ -43,6 +45,14 @@ export interface ReservationDeTri {
  */
 export interface Trieur {
   trier(courriel: Courriel): Promise<unknown>;
+}
+
+/**
+ * Classe la réponse d'un fournisseur à une commande (petit modèle) : sa nature et la date qu'elle
+ * annonce. Validé par `schemaDeClassement` ; le numéro de la commande, lui, est lu dans le courriel.
+ */
+export interface ClasseurDeReponses {
+  classer(courriel: Courriel): Promise<unknown>;
 }
 
 /** Rédige le corps d'une réponse à un courriel (modèle plus grand), validé de même. */
@@ -176,6 +186,22 @@ export interface JournalDesCommandes {
   reserverLaCommande(commande: CommandePreparee): Promise<boolean>;
   /** Libère un bon dont la préparation a échoué : il sera retenté. */
   libererLaCommande(numero: string): Promise<void>;
-  /** Les commandes de la boîte, de la plus ancienne à la plus récente. */
-  lireLesCommandes(boite: string): Promise<readonly CommandePreparee[]>;
+  /** Les commandes de la boîte et leur suivi, de la plus ancienne à la plus récente. */
+  lireLesCommandes(boite: string): Promise<readonly CommandeSuivie[]>;
+  /**
+   * Enregistre ce qu'une réponse du fournisseur dit de la commande, si elle est plus récente que
+   * la dernière enregistrée ; sinon ne change rien. Vrai si la commande a été mise à jour. Les
+   * réponses peuvent donc être traitées dans n'importe quel ordre, et rejouées.
+   */
+  enregistrerLaReponse(numero: string, etat: EtatSuivi, reponseLe: number): Promise<boolean>;
+}
+
+/** Un état annoncé par le fournisseur : tout, sauf « préparée ». */
+export type EtatSuivi = EtatAnnonce;
+
+/** Une commande, et ce que son fournisseur en a dit en dernier. */
+export interface CommandeSuivie extends CommandePreparee {
+  readonly etat: EtatDeCommande;
+  /** Instant de la réponse qui a donné cet état, ou null sans réponse. */
+  readonly reponseLe: number | null;
 }
