@@ -56,11 +56,15 @@ const DIMANCHE = 0;
  * jour de la réponse du client compris. Février et mars 2027 n'ont aucun jour férié, et deux
  * échéances sont toujours espacées de plus de trois jours : aucune autre règle n'entre en jeu.
  */
-export function joursDeRelance(devis: Devis, reponse: DevisSigne | null): string[] {
+export const joursDeRelance = (devis: Devis, reponse: DevisSigne | null): string[] =>
+  joursDeRelanceDepuis(devis.date, reponse?.dateDeSignature ?? null);
+
+/** Les mêmes jours, depuis le jour d'envoi d'une pièce, jusqu'au jour de sa réponse compris. */
+export function joursDeRelanceDepuis(envoi: string, reponse: string | null): string[] {
   return ECHEANCES_DES_RELANCES.map((jours) => {
-    let jour = ajouterJours(devis.date, jours);
+    let jour = ajouterJours(envoi, jours);
     const semaine = (): number => new Date(depuisIso(jour)).getUTCDay();
     while (semaine() === SAMEDI || semaine() === DIMANCHE) jour = ajouterJours(jour, 1);
     return jour;
-  }).filter((jour) => reponse === null || jour <= reponse.dateDeSignature);
+  }).filter((jour) => reponse === null || jour <= reponse);
 }

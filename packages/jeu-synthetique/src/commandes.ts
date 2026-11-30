@@ -48,3 +48,40 @@ export function versEmlDuTransfertDeLExport(graine: number, classeur: Buffer): B
   ];
   return Buffer.from(`${lignes.join('\r\n')}\r\n`);
 }
+
+/** Les bons relus et envoyés par l'équipe : 9 h 30 à Orléans, le jour du transfert de l'export. */
+export const instantDEnvoiDesBons = (): number =>
+  depuisIso(JOUR_DU_TRANSFERT_DE_L_EXPORT) + (8 * 60 + 30) * 60_000;
+
+export const messageIdDuBonEnvoye = (graine: number, numero: string): string =>
+  `<jeu-${String(graine)}-bon-${numero}@jeu.relaismetier.test>`;
+
+/**
+ * Le bon tel que l'équipe l'a envoyé depuis commandes@ : le brouillon préparé par le service. Le
+ * classeur joint n'y figure pas : le jeu ne remplit pas de gabarit, et le suivi ne lit que le numéro.
+ */
+export function versEmlDuBonEnvoye(
+  graine: number,
+  numero: string,
+  devis: string,
+  a: string,
+): Buffer {
+  const lignes = [
+    `Message-ID: ${messageIdDuBonEnvoye(graine, numero)}`,
+    `Date: ${dateRfc5322(instantDEnvoiDesBons())}`,
+    `From: ${formaterAdresse({ nom: 'Atelier Thermique Démo', adresse: BOITES.commandes })}`,
+    `To: ${a}`,
+    `Subject: ${encoderEnMots(`Commande ${numero}`)}`,
+    'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=utf-8',
+    'Content-Transfer-Encoding: 8bit',
+    '',
+    'Bonjour,',
+    '',
+    `Veuillez trouver ci-joint notre bon de commande ${numero}, pour le chantier de notre devis ${devis}.`,
+    'Merci de nous confirmer la disponibilité des articles et la date de livraison.',
+    '',
+    'Cordialement,',
+  ];
+  return Buffer.from(`${lignes.join('\r\n')}\r\n`);
+}

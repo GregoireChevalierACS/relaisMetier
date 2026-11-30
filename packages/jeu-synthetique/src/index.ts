@@ -34,6 +34,8 @@ export {
   type ReponseAttendue,
   type TransfertAttendu,
   type TransfertDeLExportAttendu,
+  type BonEnvoye,
+  type RelancesDeCommandeAttendues,
 } from './jeu.js';
 export type { Aide, ContratDEntretien, Devis, DevisSigne, LigneDeDevis } from './modele.js';
 export type { Personne } from './personnes.js';
