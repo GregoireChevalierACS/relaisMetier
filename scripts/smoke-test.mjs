@@ -121,8 +121,10 @@ const actifs = tris.filter(({ desactive }) => desactive !== true);
 if (
   tris.length !== boites.corps.length ||
   actifs.length !== 1 ||
+  // Sur une pile neuve (CI), l'export est traité ici ; sur une pile déjà relevée, il l'a été.
   actifs.some(
-    ({ brouillons, misDeCote, aRetenter }) => brouillons !== 1 || misDeCote + aRetenter !== 0,
+    ({ traites, brouillons, misDeCote, aRetenter }) =>
+      brouillons !== traites || misDeCote + aRetenter !== 0,
   )
 ) {
   echouer(
