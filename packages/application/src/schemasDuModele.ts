@@ -25,3 +25,19 @@ export const schemaDeRedaction = z.strictObject({
 });
 
 export type Redaction = z.infer<typeof schemaDeRedaction>;
+
+export const schemaDeClassement = z.strictObject({
+  nature: z
+    .enum(['confirme', 'rupture', 'delai', 'autre'])
+    .describe(
+      "confirme : la commande est confirmée et une livraison annoncée ; rupture : un article manque jusqu'à une date ; delai : la livraison est reportée ; autre : tout le reste (question, facture, message sans état clair).",
+    ),
+  date: z
+    .string()
+    .nullable()
+    .describe(
+      "La date annoncée, au format AAAA-MM-JJ : livraison (confirme, delai) ou fin de rupture (rupture). null pour autre, ou si le courriel n'en donne aucune.",
+    ),
+});
+
+export type Classement = z.infer<typeof schemaDeClassement>;

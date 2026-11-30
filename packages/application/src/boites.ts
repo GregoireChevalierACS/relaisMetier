@@ -9,7 +9,7 @@ import { cleDeTraitement, etatInitial, type Traitement } from '@relaismetier/dom
 
 import type { AccompagnementDesDevis, LectureDesDevis } from './accompagnement.js';
 import type { PreparationDesCommandes } from './commandes.js';
-import type { ExpediteurDeRelances, JournalDesTraitements } from './ports.js';
+import type { ExpediteurDeRelances, JournalDesCommandes, JournalDesTraitements } from './ports.js';
 
 /** Une boîte partagée de l'entreprise, avec ses trois accès (contrats tenus par mailHelper). */
 export interface BoiteGeree {
@@ -36,6 +36,15 @@ export interface BoiteGeree {
    * transformés en bons de commande (l'export des devis signés joint), sans modèle de langage.
    */
   readonly commandes?: PreparationDesCommandes;
+  /**
+   * Présent pour la boîte d'où partent les commandes (phase 6) : la réponse d'un fournisseur à
+   * l'une d'elles est classée, et met la commande à jour, avant d'être triée comme les autres.
+   */
+  readonly suiviDesCommandes?: {
+    readonly journal: JournalDesCommandes;
+    /** Fuseau de l'entreprise : le jour de la réponse, comparé à la date qu'elle annonce. */
+    readonly fuseau: string;
+  };
 }
 
 export interface DescriptionDeBoite {

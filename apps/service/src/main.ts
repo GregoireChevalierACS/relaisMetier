@@ -36,6 +36,7 @@ import { migrer } from './database/migrations.js';
 import { creerLApplication } from './http/application.js';
 import { creerLaCopieDansLesEnvoyes } from './imap/copieDansLesEnvoyes.js';
 import {
+  creerLeClasseurDeReponsesClaude,
   creerLeRedacteurClaude,
   creerLeRedacteurDAccompagnementClaude,
   creerLeTrieurClaude,
@@ -125,6 +126,10 @@ function versLaBoiteGeree(boite: ConfigurationDeBoite, contexte: Contexte): Boit
             journal: contexte.journalDesCommandes,
           },
         }),
+    // La boîte d'où partent les commandes suit les réponses de leurs fournisseurs.
+    ...(toutes.some(({ commandes: autre }) => autre?.brouillonsDans === id)
+      ? { suiviDesCommandes: { journal: contexte.journalDesCommandes, fuseau: contexte.fuseau } }
+      : {}),
     // Les devis envoyés sont reconnus par la même lecture que les devis transférés.
     ...(relances === false
       ? {}
@@ -150,6 +155,7 @@ function lesModeles({ claude, fichierDesReponsesFrequentes }: Configuration): Mo
     redacteurDAccompagnement: creerLeRedacteurDAccompagnementClaude(envoyer, {
       modele: claude.modeleDeRedaction,
     }),
+    classeur: creerLeClasseurDeReponsesClaude(envoyer, { modele: claude.modeleDeTri }),
   };
 }
 

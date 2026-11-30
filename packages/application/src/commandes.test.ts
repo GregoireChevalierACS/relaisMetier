@@ -22,6 +22,7 @@ import { preparerLesCommandes, type PreparationDesCommandes } from './commandes.
 import {
   JournalDesCommandesEnMemoire,
   JournalEnMemoire,
+  suivie,
   uneCommande,
   unTraitement,
   verifierLeContratDuJournalDesCommandes,
@@ -249,23 +250,25 @@ describe('preparerLesCommandes', () => {
       A6: { nature: 'texte', texte: 'RO-15' },
       C6: { nature: 'nombre', nombre: 3 },
     });
-    expect(await journal.lireLesCommandes('commandes')).toEqual([
-      uneCommande({ numero: 'BC-1-1', devis: 'D-1', prepareeLe: MAINTENANT }),
-      uneCommande({
-        numero: 'BC-1-2',
-        devis: 'D-1',
-        fournisseur: 'hydropieces',
-        a: 'ventes@hydropieces.test',
-        prepareeLe: MAINTENANT,
-      }),
-      uneCommande({
-        numero: 'BC-2-1',
-        devis: 'D-2',
-        fournisseur: 'hydropieces',
-        a: 'ventes@hydropieces.test',
-        prepareeLe: MAINTENANT,
-      }),
-    ]);
+    expect(await journal.lireLesCommandes('commandes')).toEqual(
+      [
+        uneCommande({ numero: 'BC-1-1', devis: 'D-1', prepareeLe: MAINTENANT }),
+        uneCommande({
+          numero: 'BC-1-2',
+          devis: 'D-1',
+          fournisseur: 'hydropieces',
+          a: 'ventes@hydropieces.test',
+          prepareeLe: MAINTENANT,
+        }),
+        uneCommande({
+          numero: 'BC-2-1',
+          devis: 'D-2',
+          fournisseur: 'hydropieces',
+          a: 'ventes@hydropieces.test',
+          prepareeLe: MAINTENANT,
+        }),
+      ].map(suivie),
+    );
   });
 
   it('ne prépare jamais deux fois le même bon, l’export étant transféré deux fois', async () => {

@@ -15,6 +15,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { creerLesCasDUsageDesBoites, type BoiteGeree } from './boites.js';
 import type { Redacteur, Trieur } from './ports.js';
 import {
+  ClasseurScripte,
   JournalEnMemoire,
   RedacteurDAccompagnementScripte,
   RedacteurScripte,
@@ -66,7 +67,12 @@ async function unBanc({
   const boite = { ...releve, reception: reception ?? releve.reception };
   const modeles: Modeles | null = sansModele
     ? null
-    : { trieur, redacteur, redacteurDAccompagnement: new RedacteurDAccompagnementScripte() };
+    : {
+        trieur,
+        redacteur,
+        redacteurDAccompagnement: new RedacteurDAccompagnementScripte(),
+        classeur: new ClasseurScripte(),
+      };
   const tri = creerLeTri({ boites: [boite], journal, horloge, modeles, signalerUnePanne });
   return { tri, journal, depositaire, signalerUnePanne };
 }
@@ -88,6 +94,7 @@ describe('trier', () => {
         aRetenter: 0,
         misDeCote: 0,
         causes: [],
+        commandes: [],
       },
     });
     expect(await etatDe(journal, '1')).toEqual({ kind: 'a-trier', tentatives: 0 });
@@ -193,6 +200,7 @@ describe('trier', () => {
         trieur: new TrieurScripte(),
         redacteur: new RedacteurScripte(),
         redacteurDAccompagnement: new RedacteurDAccompagnementScripte(),
+        classeur: new ClasseurScripte(),
       },
       signalerUnePanne: vi.fn(),
     });

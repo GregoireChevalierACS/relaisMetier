@@ -5,7 +5,9 @@ import { courrielPourLeModele, neutraliserLesBalises } from './courrielPourLeMod
 import { devisPourLeModele, enEuros, neutraliserLaBaliseDevis } from './devisPourLeModele.js';
 import {
   CONSIGNE_D_ACCOMPAGNEMENT,
+  CONSIGNE_DE_CLASSEMENT,
   CONSIGNE_DE_TRI,
+  creerLeClasseurDeReponsesClaude,
   creerLeRedacteurDAccompagnementClaude,
   creerLeRedacteurClaude,
   creerLeTrieurClaude,
@@ -67,6 +69,26 @@ describe('trieur Claude', () => {
       content: [{ type: 'thinking' }, { type: 'text', text: 'Oui' }, { type: 'text' }],
     });
     expect(await creerLeTrieurClaude(api.envoyer, { modele: 'm' }).trier(unCourriel())).toBe('Oui');
+  });
+});
+
+describe('classeur Claude des réponses des fournisseurs', () => {
+  it('interroge le petit modèle, effort bas, avec le schéma du classement et le courriel encadré', async () => {
+    const api = uneFausseApi(enJson({ nature: 'delai', date: '2027-03-08' }));
+    const courriel = unCourriel({ objet: 'Report de livraison - commande BC-2027-0001-1' });
+
+    const reponse = await creerLeClasseurDeReponsesClaude(api.envoyer, {
+      modele: 'claude-haiku-5-5',
+    }).classer(courriel);
+
+    expect(reponse).toEqual({ nature: 'delai', date: '2027-03-08' });
+    const [requete] = api.requetes;
+    expect(requete?.model).toBe('claude-haiku-5-5');
+    expect(requete?.output_config?.effort).toBe('low');
+    expect(requete?.output_config?.format?.type).toBe('json_schema');
+    expect(requete?.system).toBe(CONSIGNE_DE_CLASSEMENT);
+    expect(CONSIGNE_DE_CLASSEMENT).toContain('Ne devine jamais une date.');
+    expect(requete?.messages).toEqual([{ role: 'user', content: courrielPourLeModele(courriel) }]);
   });
 });
 

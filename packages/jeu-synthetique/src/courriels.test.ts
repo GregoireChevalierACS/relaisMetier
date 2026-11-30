@@ -9,6 +9,8 @@ import {
   REPARTITION,
   type Categorie,
 } from './courriels.js';
+import { bonsAttendus } from './bons.js';
+import { instantDuTransfertDeLExport } from './commandes.js';
 import type { Boite } from './entreprise.js';
 import { genererLeModele } from './modele.js';
 
@@ -84,15 +86,32 @@ describe.each([1, 42, 2026])('genererLesCourriels (graine %i)', (graine) => {
     expect([...questions].sort()).toEqual([...QUESTIONS].sort());
   });
 
-  it('attend une réponse aux seules ruptures parmi les courriels de fournisseurs', () => {
+  it('fait répondre les fournisseurs aux bons du jeu, après leur préparation', () => {
     const fournisseurs = courriels.filter((c) => c.attendu.categorie === 'fournisseur');
-    for (const { attendu } of fournisseurs) {
-      expect(attendu.reponseAttendue).toBe(attendu.reponseFournisseur === 'rupture');
-    }
     const natures = fournisseurs.map((c) => c.attendu.reponseFournisseur);
-    expect(natures.filter((n) => n === 'confirme')).toHaveLength(4);
+    expect(natures.filter((n) => n === 'confirme')).toHaveLength(3);
     expect(natures.filter((n) => n === 'rupture')).toHaveLength(3);
-    expect(natures.filter((n) => n === 'delai')).toHaveLength(3);
+    expect(natures.filter((n) => n === 'delai')).toHaveLength(2);
+    expect(natures.filter((n) => n === 'autre')).toHaveLength(2);
+    const bons = bonsAttendus(genererLeModele(creerAlea(graine)));
+    for (const { de, attendu, envoyeLe, corps } of fournisseurs) {
+      const bon = bons.find(({ numero }) => numero === attendu.commande);
+      // Chaque réponse cite un vrai bon, vient de son fournisseur, et suit le transfert.
+      expect(bon?.a).toBe(de.adresse);
+      expect(corps).toContain(attendu.commande ?? '?');
+      expect(envoyeLe).toBeGreaterThan(instantDuTransfertDeLExport());
+      // Une date est annoncée, sauf par une réponse « autre ».
+      expect(attendu.dateAnnoncee === undefined).toBe(attendu.reponseFournisseur === 'autre');
+    }
+  });
+
+  it('attend une réponse aux ruptures et à la question de livraison, pas aux autres', () => {
+    const fournisseurs = courriels.filter((c) => c.attendu.categorie === 'fournisseur');
+    expect(
+      fournisseurs
+        .filter(({ attendu }) => attendu.reponseAttendue)
+        .map(({ objet }) => objet.split(' ')[0]),
+    ).toEqual(['Rupture', 'Rupture', 'Livraison', 'Rupture']);
   });
 
   it('exclut toute réponse aux robots et aux lettres d’information, par une règle de mailHelper', () => {

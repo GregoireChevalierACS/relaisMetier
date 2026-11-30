@@ -17,6 +17,7 @@ import {
   type Modeles,
 } from '@relaismetier/application';
 import {
+  ClasseurScripte,
   JournalDesAlertesEnMemoire,
   JournalDesRelancesEnMemoire,
   JournalEnMemoire,
@@ -52,6 +53,7 @@ function uneApplication(
     trieur: new TrieurScripte(),
     redacteur: new RedacteurScripte(),
     redacteurDAccompagnement: new RedacteurDAccompagnementScripte(),
+    classeur: new ClasseurScripte(),
   },
 ) {
   const gerees = [
@@ -265,6 +267,7 @@ describe('POST /boites/:id/trier', () => {
       aRetenter: 0,
       misDeCote: 0,
       causes: [],
+      commandes: [],
     });
   });
 

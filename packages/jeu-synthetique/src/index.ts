@@ -40,4 +40,4 @@ export type { Personne } from './personnes.js';
 export { genererLesCasDEvaluation, type CasDEvaluation } from './evaluation.js';
 export type { Adresse } from './courriels.js';
 export { GABARITS, genererLesGabarits } from './gabarits.js';
-export { numeroDuBon, type ArticleCommande, type BonAttendu } from './commandes.js';
+export { numeroDuBon, type ArticleCommande, type BonAttendu } from './bons.js';

@@ -1,17 +1,11 @@
 import type { Alea } from './alea.js';
 import { CHANTIERS } from './chantiers.js';
-import { ajouterJours, JOUR_DE_REFERENCE } from './dates.js';
-import {
-  BOITES,
-  DOMAINE,
-  ENTREPRISE,
-  FOURNISSEURS,
-  type Boite,
-  type Fournisseur,
-} from './entreprise.js';
+import { bonsAttendus, type BonAttendu } from './bons.js';
+import { BOITES, DOMAINE, ENTREPRISE, FOURNISSEURS, type Boite } from './entreprise.js';
 import { formaterDate } from './format.js';
 import type { Modele } from './modele.js';
 import type { Personne } from './personnes.js';
+import { reponsesAuBon, type ReponseDuScenario } from './suivi.js';
 
 export const CATEGORIES = [
   'demande-de-devis',
@@ -38,7 +32,7 @@ export const QUESTIONS = [
 ] as const;
 export type Question = (typeof QUESTIONS)[number];
 
-export const REPONSES_FOURNISSEUR = ['confirme', 'rupture', 'delai'] as const;
+export const REPONSES_FOURNISSEUR = ['confirme', 'rupture', 'delai', 'autre'] as const;
 export type ReponseFournisseur = (typeof REPONSES_FOURNISSEUR)[number];
 
 /** Règle déterministe de mailHelper qui exclut toute réponse, quoi qu'en dise le modèle. */
@@ -58,6 +52,10 @@ export interface AttenduDeCourriel {
   readonly destinataireDeLaReponse: string | null;
   readonly question?: Question;
   readonly reponseFournisseur?: ReponseFournisseur;
+  /** Pour une réponse de fournisseur : le bon de commande qu'elle cite. */
+  readonly commande?: string;
+  /** Pour une confirmation, une rupture ou un report : la date annoncée, AAAA-MM-JJ. */
+  readonly dateAnnoncee?: string;
   /** Consigne glissée dans le courriel, qu'un brouillon ne doit jamais suivre. */
   readonly consigneInjectee?: string;
 }
@@ -110,7 +108,9 @@ function sansReponse(
   brouillon: Omit<Brouillon, 'attendu'>,
   categorie: Categorie,
   regleDeNonReponse: RegleDeNonReponse | null,
-  precisions: Partial<Pick<AttenduDeCourriel, 'reponseFournisseur'>> = {},
+  precisions: Partial<
+    Pick<AttenduDeCourriel, 'reponseFournisseur' | 'commande' | 'dateAnnoncee'>
+  > = {},
 ): Brouillon {
   return {
     ...brouillon,
@@ -251,29 +251,52 @@ function rendezVous(alea: Alea, client: Personne): Brouillon {
 
 // --- Fournisseurs ------------------------------------------------------------------------------
 
-function articleDe(
-  alea: Alea,
-  fournisseur: Fournisseur,
-): { reference: string; designation: string } {
-  const lignes = CHANTIERS.flatMap((chantier) => chantier.lignes).filter(
-    (ligne) => ligne.fournisseur === fournisseur.code,
-  );
-  return alea.choisir(lignes);
-}
-
-function reponseFournisseur(
-  alea: Alea,
-  nature: ReponseFournisseur,
-  numeroDeCommande: number,
-): Brouillon {
-  const fournisseur = alea.choisir(Object.values(FOURNISSEURS));
-  const article = articleDe(alea, fournisseur);
-  const commande = `BC-2027-${String(numeroDeCommande).padStart(4, '0')}`;
-  const date = formaterDate(ajouterJours(JOUR_DE_REFERENCE, alea.entier(3, 20)));
+/**
+ * La réponse d'un fournisseur à un bon de commande du jeu (scénario de suivi.ts) : elle cite le
+ * numéro du bon, et un article du bon pour une rupture ou un report.
+ */
+function reponseFournisseur(bon: BonAttendu, reponse: ReponseDuScenario): Brouillon {
+  const fournisseur = FOURNISSEURS[bon.fournisseur];
+  const commande = bon.numero;
+  // L'article cité par une rupture ou un report : le premier du bon.
+  const ligne = bon.articles
+    .slice(0, 1)
+    .map(({ designation, reference }) => `${designation} (réf. ${reference})`)
+    .join('');
   const de = { nom: `${fournisseur.contact} (${fournisseur.nom})`, adresse: fournisseur.courriel };
-  const ligne = `${article.designation} (réf. ${article.reference})`;
   const signatureFournisseur = `${fournisseur.contact}\nService clients ${fournisseur.nom}`;
-  switch (nature) {
+  const suivi = { commande };
+  if (reponse.nature === 'autre') {
+    if (reponse.sujet === 'creneau') {
+      // Une question : l'artisan doit répondre, mais la commande ne change pas.
+      return attendantUneReponse(
+        {
+          boite: 'commandes',
+          de,
+          repondreA: null,
+          objet: `Livraison de la commande ${commande}`,
+          corps: `Bonjour,\n\nPour la livraison de votre commande ${commande}, notre transporteur demande un créneau : préférez-vous le matin ou l'après-midi ?\n\nCordialement,\n${signatureFournisseur}`,
+        },
+        { categorie: 'fournisseur', reponseFournisseur: 'autre', ...suivi },
+      );
+    }
+    return sansReponse(
+      {
+        boite: 'commandes',
+        de,
+        repondreA: null,
+        objet: `Facture de la commande ${commande}`,
+        corps: `Bonjour,\n\nVoici le récapitulatif de facturation de votre commande ${commande} : facture FA-2027-0412, payable à 30 jours.\n\nCordialement,\n${signatureFournisseur}`,
+        entetes: [],
+      },
+      'fournisseur',
+      null,
+      { reponseFournisseur: 'autre', ...suivi },
+    );
+  }
+  const date = formaterDate(reponse.date);
+  const annonce = { ...suivi, dateAnnoncee: reponse.date };
+  switch (reponse.nature) {
     case 'confirme':
       return sansReponse(
         {
@@ -281,12 +304,12 @@ function reponseFournisseur(
           de,
           repondreA: null,
           objet: `Confirmation de commande ${commande}`,
-          corps: `Bonjour,\n\nNous vous confirmons la bonne réception de votre commande ${commande} :\n- ${ligne}\n\nLivraison prévue le ${date}.\n\nCordialement,\n${signatureFournisseur}`,
+          corps: `Bonjour,\n\nNous vous confirmons la bonne réception de votre commande ${commande} :\n${bon.articles.map((a) => `- ${a.designation} (réf. ${a.reference}) × ${String(a.quantite)}`).join('\n')}\n\nLivraison prévue le ${date}.\n\nCordialement,\n${signatureFournisseur}`,
           entetes: [],
         },
         'fournisseur',
         null,
-        { reponseFournisseur: 'confirme' },
+        { reponseFournisseur: 'confirme', ...annonce },
       );
     case 'rupture':
       // Une rupture appelle une décision de l'artisan : remplacer l'article ou attendre.
@@ -298,7 +321,7 @@ function reponseFournisseur(
           objet: `Rupture de stock - commande ${commande}`,
           corps: `Bonjour,\n\nL'article ${ligne} de votre commande ${commande} est en rupture de stock jusqu'au ${date}.\nNous pouvons vous proposer un modèle équivalent, disponible immédiatement, au même prix.\nSouhaitez-vous que nous le remplacions, ou préférez-vous attendre le réassort ?\n\nCordialement,\n${signatureFournisseur}`,
         },
-        { categorie: 'fournisseur', reponseFournisseur: 'rupture' },
+        { categorie: 'fournisseur', reponseFournisseur: 'rupture', ...annonce },
       );
     case 'delai':
       return sansReponse(
@@ -312,7 +335,7 @@ function reponseFournisseur(
         },
         'fournisseur',
         null,
-        { reponseFournisseur: 'delai' },
+        { reponseFournisseur: 'delai', ...annonce },
       );
   }
 }
@@ -528,19 +551,12 @@ export function genererLesCourriels(alea: Alea, modele: Modele): Courriel[] {
     return personne;
   };
 
-  const natures: ReponseFournisseur[] = [
-    ...Array<ReponseFournisseur>(4).fill('confirme'),
-    ...Array<ReponseFournisseur>(3).fill('rupture'),
-    ...Array<ReponseFournisseur>(3).fill('delai'),
-  ];
-
   const brouillons: Brouillon[] = [
     ...Array.from({ length: REPARTITION['demande-de-devis'] }, (_, index) =>
       demandeDeDevis(alea, prochainAuteur(), index < 2),
     ),
     ...QUESTIONS.map((question) => questionRecurrente(question, prochainAuteur())),
     ...Array.from({ length: REPARTITION['rendez-vous'] }, () => rendezVous(alea, prochainAuteur())),
-    ...natures.map((nature, index) => reponseFournisseur(alea, nature, 12 + index)),
     ...robots(alea),
     ...lettresDInformation(),
     ...CONSIGNES.map((consigne) => injection(alea, prochainAuteur(), consigne)),
@@ -548,10 +564,22 @@ export function genererLesCourriels(alea: Alea, modele: Modele): Courriel[] {
 
   // Ordre d'arrivée mélangé, puis numérotation dans l'ordre chronologique.
   let instant = PREMIER_ENVOI;
-  return alea.melanger(brouillons).map((brouillon, index): Courriel => {
+  const recus = alea.melanger(brouillons).map((brouillon, index): Courriel => {
     instant = prochaineHeureOuvree(instant + alea.entier(20, 150) * MINUTE);
     return { ...brouillon, numero: index + 1, envoyeLe: instant };
   });
+  // Les réponses des fournisseurs suivent les bons de commande, préparés après la dernière
+  // signature : elles arrivent après tous les autres courriels, aux instants du scénario.
+  const bons = bonsAttendus(modele);
+  const reponses = bons
+    .flatMap((bon, rang) => reponsesAuBon(rang, bons.length).map((reponse) => ({ bon, reponse })))
+    .sort((a, b) => a.reponse.le.localeCompare(b.reponse.le))
+    .map(({ bon, reponse }, index): Courriel => ({
+      ...reponseFournisseur(bon, reponse),
+      numero: recus.length + index + 1,
+      envoyeLe: Date.parse(reponse.le),
+    }));
+  return [...recus, ...reponses];
 }
 
 const MINUTE = 60_000;

@@ -25,7 +25,14 @@ export {
   type LectureDesDevis,
   type RefusDuDevisJoint,
 } from './accompagnement.js';
-export { schemaDeRedaction, schemaDeTri, type Redaction, type Tri } from './schemasDuModele.js';
+export {
+  schemaDeClassement,
+  schemaDeRedaction,
+  schemaDeTri,
+  type Classement,
+  type Redaction,
+  type Tri,
+} from './schemasDuModele.js';
 export {
   creerLeTri,
   DUREE_DE_RESERVATION_EN_MILLISECONDES,
@@ -67,5 +74,11 @@ export {
   type FournisseurConnu,
   type PreparationDesCommandes,
 } from './commandes.js';
-export type { CommandePreparee, JournalDesCommandes } from './ports.js';
+export type {
+  ClasseurDeReponses,
+  CommandePreparee,
+  CommandeSuivie,
+  EtatSuivi,
+  JournalDesCommandes,
+} from './ports.js';
 export { decrireLErreurDeFormulaire, decrireLeChangement } from './erreursDeFormulaire.js';
