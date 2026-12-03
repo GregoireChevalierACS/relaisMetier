@@ -4,13 +4,13 @@ import {
   verifierModeleDeFormulaire,
   type EmpreinteSource,
   type ModeleDeFormulaire,
-  type ProblemeDeFormulaire,
 } from '@findandfill/domain';
 import { creerCorrespondant } from '@mailhelper/domain';
-import type { FournisseurConnu } from '@relaismetier/application';
+import { COLONNES_DES_DEVIS_SIGNES, type FournisseurConnu } from '@relaismetier/application';
 import { z } from 'zod';
 
 import { ConfigurationInvalide } from './configuration.js';
+import { decrireLeProblemeDuModele, schemaDuModele } from './modeleDeFormulaire.js';
 
 /** L'export des devis signés et les fournisseurs, avec leur gabarit et leur modèle de bon. */
 export const FICHIER_DES_COMMANDES_PAR_DEFAUT = 'config/commandes.json';
@@ -43,83 +43,8 @@ const schemaDesCommandes = z.strictObject({
     .min(1, { error: 'doit décrire au moins un fournisseur' }),
 });
 
-const schemaDeCible = z.strictObject({ onglet: z.string(), adresse: z.string() });
-const schemaDeFiltre = z.union([
-  z.strictObject({
-    colonne: z.string(),
-    operateur: z.enum(['egal', 'different']),
-    valeur: z.string(),
-  }),
-  z.strictObject({
-    colonne: z.string(),
-    operateur: z.enum(['egal', 'different']),
-    parametre: z.string(),
-  }),
-]);
-const TYPES = z.enum(['texte', 'nombre', 'montant', 'date']);
-
-/** Un modèle de bon, sans ses sources : ce sont les onglets de l'export, décrits une seule fois. */
-const schemaDuModele = z.strictObject({
-  nom: z.string().min(1),
-  parametres: z.array(z.string()),
-  champs: z.array(
-    z.discriminatedUnion('nature', [
-      z.strictObject({
-        id: z.string(),
-        nature: z.literal('parametre'),
-        parametre: z.string(),
-        cible: schemaDeCible,
-      }),
-      z.strictObject({
-        id: z.string(),
-        nature: z.literal('colonne'),
-        source: z.string(),
-        filtres: z.array(schemaDeFiltre),
-        colonne: z.string(),
-        type: TYPES,
-        cible: schemaDeCible,
-      }),
-    ]),
-  ),
-  tableaux: z.array(
-    z.strictObject({
-      id: z.string(),
-      source: z.string(),
-      filtres: z.array(schemaDeFiltre),
-      cible: z.strictObject({
-        onglet: z.string(),
-        premiereLigne: z.number(),
-        derniereLigne: z.number(),
-      }),
-      colonnes: z.array(z.strictObject({ colonne: z.string(), type: TYPES, vers: z.string() })),
-    }),
-  ),
-});
-
-function decrire(probleme: ProblemeDeFormulaire): string {
-  switch (probleme.nature) {
-    case 'formulaire-vide':
-      return 'ne remplit rien';
-    case 'identifiant-en-double':
-      return `identifiant « ${probleme.id} » en double`;
-    case 'entetes-vides':
-      return `source « ${probleme.source} » sans en-tête`;
-    case 'entete-en-double':
-      return `source « ${probleme.source} » : en-tête « ${probleme.entete} » en double`;
-    case 'source-inconnue':
-      return `« ${probleme.element} » : source « ${probleme.source} » inconnue (devis ou lignes)`;
-    case 'colonne-inconnue':
-      return `« ${probleme.element} » : colonne « ${probleme.colonne} » absente de l'export`;
-    case 'parametre-inconnu':
-      return `« ${probleme.element} » : paramètre « ${probleme.parametre} » non déclaré`;
-    case 'tableau-sans-colonne':
-      return `« ${probleme.element} » : tableau sans colonne`;
-    case 'cible-invalide':
-      return `« ${probleme.element} » : ${probleme.champ} invalide (${probleme.valeur})`;
-  }
-}
-
 export interface ConfigurationDesCommandes {
+  readonly devis: EmpreinteSource;
   readonly lignes: EmpreinteSource;
   readonly fournisseurs: readonly FournisseurConnu[];
 }
@@ -159,11 +84,16 @@ export function lireLaConfigurationDesCommandes(
 
   const { export: lExport, fournisseurs } = lireDuJson(chemin, schemaDesCommandes);
   const problemes: string[] = [];
-  const manquantes = COLONNES_DES_LIGNES.filter((c) => !lExport.lignes.entetes.includes(c));
-  if (manquantes.length > 0) {
-    problemes.push(
-      `export.lignes doit nommer les colonnes ${manquantes.map((c) => `« ${c} »`).join(', ')}`,
-    );
+  for (const [onglet, colonnes] of [
+    ['devis', COLONNES_DES_DEVIS_SIGNES],
+    ['lignes', COLONNES_DES_LIGNES],
+  ] as const) {
+    const manquantes = colonnes.filter((c) => !lExport[onglet].entetes.includes(c));
+    if (manquantes.length > 0) {
+      problemes.push(
+        `export.${onglet} doit nommer les colonnes ${manquantes.map((c) => `« ${c} »`).join(', ')}`,
+      );
+    }
   }
   for (const [champ, valeurs] of [
     ['code', fournisseurs.map(({ code }) => code)],
@@ -183,6 +113,7 @@ export function lireLaConfigurationDesCommandes(
   const gabarits = new Map<string, Uint8Array>();
 
   return {
+    devis: lExport.devis,
     lignes: lExport.lignes,
     fournisseurs: fournisseurs.map((fournisseur) => {
       const fichierDuModele = join(dossier, fournisseur.modele);
@@ -193,7 +124,9 @@ export function lireLaConfigurationDesCommandes(
           (parametre) => !PARAMETRES_DU_BON.some((connu) => connu === parametre),
         );
         const erreurs = [
-          ...verifierModeleDeFormulaire(modele).map(decrire),
+          ...verifierModeleDeFormulaire(modele).map((probleme) =>
+            decrireLeProblemeDuModele(probleme, 'devis ou lignes'),
+          ),
           ...inattendus.map(
             (parametre) =>
               `paramètre « ${parametre} » inconnu : le service ne donne que ${PARAMETRES_DU_BON.join(', ')}`,

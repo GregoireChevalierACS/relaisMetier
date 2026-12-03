@@ -9,6 +9,8 @@ const CATALOGUE = {
   'boite-inconnue': { status: 404, title: 'Boîte inconnue' },
   // 502 : la panne est chez le serveur de messagerie, pas dans le service.
   'boite-injoignable': { status: 502, title: 'Boîte injoignable' },
+  // 502 aussi : le serveur SMTP ou la base n'ont pas répondu ; retenté au prochain déclenchement.
+  'envoi-impossible': { status: 502, title: 'Envoi impossible' },
   'erreur-interne': { status: 500, title: 'Erreur interne' },
 } as const;
 

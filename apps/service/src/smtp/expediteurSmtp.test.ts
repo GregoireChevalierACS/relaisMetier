@@ -4,7 +4,11 @@ import { unCourriel, unInstant } from '@mailhelper/application/testing';
 import { creerLaBoiteImap, type ConnexionImap } from '@mailhelper/imap';
 import { describe, expect, it, vi } from 'vitest';
 
-import { creerLExpediteurSmtp, type ServeurSmtp } from './expediteurSmtp.js';
+import {
+  creerLExpediteurDuTableauDeBord,
+  creerLExpediteurSmtp,
+  type ServeurSmtp,
+} from './expediteurSmtp.js';
 
 // Contre le serveur SMTP de GreenMail, qui distribue chaque message à son destinataire : la boîte
 // du client est lue ensuite par IMAP, comme il la lirait.
@@ -88,5 +92,45 @@ describe('expéditeur SMTP des relances', () => {
     });
     await expect(expediteur.envoyer(uneRelance('client@exemple.test'))).rejects.toThrow();
     expect(copierDansLesEnvoyes).not.toHaveBeenCalled();
+  });
+});
+
+describe('expéditeur SMTP du tableau de bord', () => {
+  it('envoie le tableau à chaque destinataire, le classeur joint', async () => {
+    const [direction, gerant] = [randomUUID(), randomUUID()].map((id) => `${id}@exemple.test`);
+    const copies: Buffer[] = [];
+    const expediteur = creerLExpediteurDuTableauDeBord({
+      serveur: SERVEUR,
+      expediteur: EXPEDITEUR,
+      copierDansLesEnvoyes: (message) => {
+        copies.push(message);
+        return Promise.resolve();
+      },
+      signalerUnePanne: vi.fn(),
+    });
+    const destinataire = (adresse: string) =>
+      unCourriel({ expediteur: { nom: 'Direction', adresse } }).expediteur;
+
+    await expediteur.envoyer({
+      a: [destinataire(direction ?? ''), destinataire(gerant ?? '')],
+      objet: 'Tableau de bord de la semaine du 22 février 2027 au 28 février 2027',
+      corps: 'Bonjour,',
+      classeur: {
+        nom: 'tableau-de-bord-2027-02-22.xlsx',
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        contenu: new Uint8Array([1, 2, 3]),
+      },
+    });
+
+    for (const adresse of [direction, gerant]) {
+      const { courriels } = await creerLaBoiteImap({
+        connexion: boiteDe(adresse ?? ''),
+      }).listerLesRecents({ depuis: unInstant(Date.parse('2020-01-01T00:00:00Z')), limite: 10 });
+      expect(courriels).toHaveLength(1);
+      expect(courriels[0]?.piecesJointes.map(({ nom, contenu }) => [nom, [...contenu]])).toEqual([
+        ['tableau-de-bord-2027-02-22.xlsx', [1, 2, 3]],
+      ]);
+    }
+    expect(copies).toHaveLength(1);
   });
 });

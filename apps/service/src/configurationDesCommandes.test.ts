@@ -41,7 +41,7 @@ describe('lireLaConfigurationDesCommandes : la configuration versionnée', () =>
 });
 
 const EXPORT = {
-  devis: { onglet: 'Devis signés', entetes: ['N° devis', 'Objet'] },
+  devis: { onglet: 'Devis signés', entetes: ['N° devis', 'Objet', 'Date de signature'] },
   lignes: { onglet: 'Lignes', entetes: ['N° devis', 'Référence', 'Fournisseur'] },
 };
 const MODELE = {
@@ -135,6 +135,19 @@ describe('lireLaConfigurationDesCommandes', () => {
       'export.lignes doit nommer les colonnes « N° devis », « Fournisseur »',
     ],
     [
+      'un export qui ne nomme pas la date de signature des devis',
+      {
+        commandes: {
+          export: {
+            ...EXPORT,
+            devis: { onglet: 'Devis signés', entetes: ['N° devis', 'Signé le'] },
+          },
+          fournisseurs: [FOURNISSEUR],
+        },
+      },
+      'export.devis doit nommer les colonnes « Date de signature »',
+    ],
+    [
       'deux fournisseurs de même nom ou de même code',
       { commandes: { export: EXPORT, fournisseurs: [FOURNISSEUR, FOURNISSEUR] } },
       'deux fournisseurs ont le même code : « distri »',
@@ -164,7 +177,7 @@ describe('lireLaConfigurationDesCommandes', () => {
           ],
         },
       },
-      "« articles » : colonne « Prix » absente de l'export",
+      '« articles » : colonne « Prix » absente de la source',
     ],
     [
       'un modèle qui attend un paramètre que le service ne donne pas',
@@ -216,7 +229,10 @@ describe('lireLaConfigurationDesCommandes', () => {
     };
     const doublee = {
       ...EXPORT,
-      devis: { onglet: 'Devis signés', entetes: [''] },
+      devis: {
+        onglet: 'Devis signés',
+        entetes: ['N° devis', 'Date de signature', 'Date de signature'],
+      },
       lignes: { onglet: 'Lignes', entetes: ['N° devis', 'Fournisseur', 'Fournisseur'] },
     };
     const message = (() => {
@@ -230,7 +246,7 @@ describe('lireLaConfigurationDesCommandes', () => {
     for (const ligne of [
       'identifiant « numero » en double',
       'identifiant « commande » en double',
-      'source « devis » sans en-tête',
+      'source « devis » : en-tête « Date de signature » en double',
       'source « lignes » : en-tête « Fournisseur » en double',
       '« numero » : source « contrats » inconnue (devis ou lignes)',
       '« articles » : paramètre « devis » non déclaré',

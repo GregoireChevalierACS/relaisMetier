@@ -111,6 +111,8 @@ services:
       FICHIER_DES_COMMANDES: /config/commandes.json
       # Export des contrats d'entretien : rappels et confirmations de rendez-vous (phase 7).
       FICHIER_DES_CONTRATS: /config/contrats.json
+      # Tableau de bord du lundi : boîte d'envoi, destinataires, gabarit et modèle (phase 7).
+      FICHIER_DU_TABLEAU_DE_BORD: /config/tableau-de-bord.json
       # Fuseau et fermetures de l'entreprise, qui décalent les relances (ADR 0008).
       FICHIER_DU_CALENDRIER: /config/calendrier.json
       # L'interrupteur de l'envoi automatique des relances : « actif » ou « coupe » (par défaut).

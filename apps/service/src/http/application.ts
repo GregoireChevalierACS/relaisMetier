@@ -2,6 +2,7 @@ import type {
   CasDUsageDesAlertes,
   CasDUsageDesBoites,
   CasDUsageDesRelances,
+  CasDUsageDuTableauDeBord,
   CasDUsageDuTri,
 } from '@relaismetier/application';
 import { Hono } from 'hono';
@@ -16,6 +17,7 @@ export interface DependancesHttp {
   readonly tri: CasDUsageDuTri;
   readonly relances: CasDUsageDesRelances;
   readonly alertes: CasDUsageDesAlertes;
+  readonly tableauDeBord: CasDUsageDuTableauDeBord;
   /** Reçoit les pannes, dont le détail n'est jamais renvoyé à l'appelant. */
   readonly signalerUnePanne: (erreur: unknown) => void;
 }
@@ -40,6 +42,7 @@ export function creerLApplication({
   tri,
   relances,
   alertes,
+  tableauDeBord,
   signalerUnePanne,
 }: DependancesHttp): Hono {
   const secretValide = creerVerificateurDeSecret(secretPartage);
@@ -91,6 +94,20 @@ export function creerLApplication({
     const signalement = schemaDuSignalement.safeParse(corps);
     if (!signalement.success) return repondreParUnProbleme(contexte, 'requete-invalide');
     return contexte.json(await alertes.signaler(signalement.data));
+  });
+
+  // Appelé par n8n chaque lundi : envoie le tableau de la semaine écoulée, jamais deux fois.
+  application.post('/tableau-de-bord', async (contexte) => {
+    const resultat = await tableauDeBord.envoyer();
+    if (resultat.ok) return contexte.json(resultat.value);
+    if (resultat.error.kind === 'envoi-impossible') {
+      return repondreParUnProbleme(contexte, 'envoi-impossible');
+    }
+    // Le gabarit ne se remplit pas : la configuration est à corriger, l'administrateur le saura.
+    signalerUnePanne(
+      new Error(`Tableau de bord impossible à remplir : ${resultat.error.details.join(' ; ')}`),
+    );
+    return repondreParUnProbleme(contexte, 'erreur-interne');
   });
 
   application.notFound((contexte) => repondreParUnProbleme(contexte, 'introuvable'));

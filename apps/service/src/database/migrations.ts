@@ -201,6 +201,24 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
     descendre: 'DROP TABLE rappels;',
   },
+  {
+    numero: 9,
+    nom: 'tableau-de-bord',
+    // Les signatures lues dans l'export des devis signés (la première date fait foi), et les
+    // semaines dont le tableau est parti : la clé primaire départage deux déclenchements.
+    monter: `
+      CREATE TABLE devis_signes (
+        numero       text PRIMARY KEY CHECK (numero <> ''),
+        signe_le     date NOT NULL
+      );
+      CREATE INDEX devis_signes_par_date ON devis_signes (signe_le);
+      CREATE TABLE tableaux_de_bord (
+        semaine      date PRIMARY KEY,
+        envoye_le    timestamptz(3) NOT NULL
+      );
+    `,
+    descendre: 'DROP TABLE tableaux_de_bord, devis_signes;',
+  },
 ];
 
 /** Verrou consultatif pris par chaque migration : deux services qui démarrent ne migrent pas ensemble. */

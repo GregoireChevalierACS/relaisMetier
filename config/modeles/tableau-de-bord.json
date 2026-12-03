@@ -1,0 +1,66 @@
+{
+  "nom": "Tableau de bord hebdomadaire",
+  "parametres": ["du"],
+  "champs": [
+    {
+      "id": "du",
+      "nature": "colonne",
+      "source": "semaines",
+      "filtres": [{ "colonne": "Semaine du", "operateur": "egal", "parametre": "du" }],
+      "colonne": "Semaine du",
+      "type": "date",
+      "cible": { "onglet": "Tableau de bord", "adresse": "B4" }
+    },
+    {
+      "id": "au",
+      "nature": "colonne",
+      "source": "semaines",
+      "filtres": [{ "colonne": "Semaine du", "operateur": "egal", "parametre": "du" }],
+      "colonne": "Semaine au",
+      "type": "date",
+      "cible": { "onglet": "Tableau de bord", "adresse": "B5" }
+    },
+    {
+      "id": "devis-envoyes",
+      "nature": "colonne",
+      "source": "semaines",
+      "filtres": [{ "colonne": "Semaine du", "operateur": "egal", "parametre": "du" }],
+      "colonne": "Devis envoyés",
+      "type": "nombre",
+      "cible": { "onglet": "Tableau de bord", "adresse": "B6" }
+    },
+    {
+      "id": "relances",
+      "nature": "colonne",
+      "source": "semaines",
+      "filtres": [{ "colonne": "Semaine du", "operateur": "egal", "parametre": "du" }],
+      "colonne": "Relances faites",
+      "type": "nombre",
+      "cible": { "onglet": "Tableau de bord", "adresse": "B7" }
+    },
+    {
+      "id": "devis-signes",
+      "nature": "colonne",
+      "source": "semaines",
+      "filtres": [{ "colonne": "Semaine du", "operateur": "egal", "parametre": "du" }],
+      "colonne": "Devis signés",
+      "type": "nombre",
+      "cible": { "onglet": "Tableau de bord", "adresse": "B8" }
+    }
+  ],
+  "tableaux": [
+    {
+      "id": "semaines",
+      "source": "semaines",
+      "filtres": [],
+      "cible": { "onglet": "Tableau de bord", "premiereLigne": 12, "derniereLigne": 19 },
+      "colonnes": [
+        { "colonne": "Semaine du", "type": "date", "vers": "A" },
+        { "colonne": "Semaine au", "type": "date", "vers": "B" },
+        { "colonne": "Devis envoyés", "type": "nombre", "vers": "C" },
+        { "colonne": "Relances faites", "type": "nombre", "vers": "D" },
+        { "colonne": "Devis signés", "type": "nombre", "vers": "E" }
+      ]
+    }
+  ]
+}
