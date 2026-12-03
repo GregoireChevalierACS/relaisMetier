@@ -4,6 +4,7 @@
 // - chaque boîte configurée est joignable en IMAP ;
 // - « Relever les boîtes » : un relevé par boîte, rejoué sans effet (idempotence), puis le tri et
 //   les relances de chaque boîte ;
+// - « Envoyer le tableau de bord » : une fois par semaine, même lancé deux fois ;
 // - « Alerter l'administrateur » : un courriel par cause, pas de second dans l'heure.
 //
 // Usage : pnpm smoke [--arreter]
@@ -151,6 +152,19 @@ if (
 }
 console.log(
   `✔ Le workflow appelle les relances après chaque tri : ${String(relances.filter(({ desactive }) => !desactive).length)} boîte(s) d'où partent devis ou commandes.`,
+);
+
+// Le tableau de bord du lundi, lancé à la main deux fois : il part une fois par semaine écoulée,
+// depuis la boîte SMTP configurée, et le second lancement ne renvoie rien.
+const [tableau] = executer('tableauDeBord001')('POST /tableau-de-bord');
+const [tableauRejoue] = executer('tableauDeBord001')('POST /tableau-de-bord');
+if (tableau?.semaine === undefined || tableauRejoue?.envoye !== false) {
+  echouer(
+    `le tableau de bord aurait dû partir une seule fois : ${JSON.stringify([tableau, tableauRejoue])}`,
+  );
+}
+console.log(
+  `✔ Le workflow « Envoyer le tableau de bord » envoie celui de la semaine du ${tableau.semaine.du} (${tableau.envoye ? 'envoyé' : 'déjà envoyé'}), et pas deux fois.`,
 );
 
 // Workflow d'erreur : une alerte par cause et par heure. Le lancement manuel injecte un échec
