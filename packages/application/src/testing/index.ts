@@ -39,3 +39,7 @@ export {
   unCourrierReserve,
   verifierLeContratDuJournalDesRappels,
 } from './rappels.js';
+export {
+  JournalDuTableauDeBordEnMemoire,
+  verifierLeContratDuJournalDuTableauDeBord,
+} from './tableauDeBord.js';

@@ -18,6 +18,7 @@ import type { Correspondant, Courriel } from '@mailhelper/domain';
 import {
   expediteurAutorise,
   jourDans,
+  lireUnJour,
   messageDesBonsRefuses,
   messageDuRefusDeLExport,
   numeroDuBon,
@@ -26,10 +27,11 @@ import {
   type BonRefuse,
   type EtatDeTraitement,
   type RefusDeLExport,
+  type SignatureIllisible,
 } from '@relaismetier/domain';
 
 import { decrireLErreurDeFormulaire, decrireLeChangement } from './erreursDeFormulaire.js';
-import type { JournalDesCommandes } from './ports.js';
+import type { JournalDesCommandes, RegistreDesSignatures, SignatureDeDevis } from './ports.js';
 
 /** Un fournisseur : son nom tel que l'export l'écrit, son adresse, son gabarit et son modèle. */
 export interface FournisseurConnu {
@@ -51,6 +53,8 @@ export interface PreparationDesCommandes {
   /** Identifiant de la boîte des brouillons, commandes@ par exemple. */
   readonly boiteDesBrouillons: string;
   readonly expediteursAutorises: readonly string[];
+  /** L'onglet des devis signés : la date de signature de chacun, pour le tableau de bord. */
+  readonly devis: EmpreinteSource;
   /** L'onglet des lignes de l'export : de quoi savoir quels bons préparer. */
   readonly lignes: EmpreinteSource;
   readonly fournisseurs: readonly FournisseurConnu[];
@@ -60,7 +64,12 @@ export interface PreparationDesCommandes {
   readonly fuseau: string;
   /** Les bons déjà préparés : aucun ne l'est deux fois. */
   readonly journal: JournalDesCommandes;
+  /** Les signatures lues dans l'export, comptées au tableau de bord. */
+  readonly signatures: RegistreDesSignatures;
 }
+
+/** Les colonnes de l'onglet des devis signés que lit le service. */
+export const COLONNES_DES_DEVIS_SIGNES = ['N° devis', 'Date de signature'] as const;
 
 export interface DependancesDesCommandes {
   readonly preparation: PreparationDesCommandes;
@@ -83,6 +92,37 @@ const refus = (raison: RefusDeLExport): EtatDeTraitement => ({
 
 /** « 2027-02-26 » → « 26/02/2027 », la date telle qu'on l'écrit sur un bon. */
 const enDateFrancaise = (jour: string): string => jour.split('-').reverse().join('/');
+
+/**
+ * Les signatures de l'onglet des devis signés : une date illisible est signalée, pas devinée.
+ */
+function signaturesLues(
+  classeur: Classeur,
+  devis: EmpreinteSource,
+):
+  | { readonly ok: false; readonly changements: readonly ChangementStructure[] }
+  | {
+      readonly ok: true;
+      readonly lues: readonly SignatureDeDevis[];
+      readonly illisibles: readonly SignatureIllisible[];
+    } {
+  const reperage = repererTableau(classeur, devis);
+  if (!reperage.ok) return reperage;
+  const { feuille, ligneEntetes, colonnes } = reperage.tableau;
+  const lire = (valeurs: readonly ValeurCellule[], colonne: string) =>
+    texteCellule(valeurs[colonnes.get(colonne) ?? -1] ?? null);
+  const lues: SignatureDeDevis[] = [];
+  const illisibles: SignatureIllisible[] = [];
+  for (const valeurs of feuille.lignes.slice(ligneEntetes + 1)) {
+    const numero = lire(valeurs, 'N° devis');
+    if (numero === '') continue;
+    const valeur = lire(valeurs, 'Date de signature');
+    const signeLe = lireUnJour(valeur);
+    if (signeLe === null) illisibles.push({ devis: numero, valeur });
+    else lues.push({ devis: numero, signeLe });
+  }
+  return { ok: true, lues, illisibles };
+}
 
 /**
  * Les bons à préparer : pour chaque devis, ses fournisseurs dans l'ordre où ses lignes les citent.
@@ -141,13 +181,24 @@ export async function preparerLesCommandes(
   } catch {
     return refus({ kind: 'classeur-illisible', fichier: fichier.nom });
   }
+  const signatures = signaturesLues(classeur, preparation.devis);
   const aPreparer = bonsAPreparer(classeur, preparation.lignes);
-  if (!aPreparer.ok) {
+  if (!signatures.ok || !aPreparer.ok) {
     return refus({
       kind: 'export-modifie',
       fichier: fichier.nom,
-      details: aPreparer.changements.map(decrireLeChangement),
+      details: [
+        ...(signatures.ok ? [] : signatures.changements),
+        ...(aPreparer.ok ? [] : aPreparer.changements),
+      ].map(decrireLeChangement),
     });
+  }
+  try {
+    // Notées avant les bons : un devis sans article à commander (main d'œuvre) est signé aussi.
+    await preparation.signatures.noterLesSignatures(signatures.lues);
+  } catch (erreur) {
+    signalerUnePanne(erreur);
+    return apresUnEchec('échec : préparation des bons de commande');
   }
   if (aPreparer.parDevis.size === 0) return refus({ kind: 'aucun-devis', fichier: fichier.nom });
 
@@ -223,8 +274,12 @@ export async function preparerLesCommandes(
     }
   }
 
-  if (refuses.length > 0) {
-    return { kind: 'mis-de-cote', cause: messageDesBonsRefuses(refuses, prepares), tentatives: 0 };
+  if (refuses.length > 0 || signatures.illisibles.length > 0) {
+    return {
+      kind: 'mis-de-cote',
+      cause: messageDesBonsRefuses(refuses, prepares, signatures.illisibles),
+      tentatives: 0,
+    };
   }
   return { kind: 'brouillon-depose', motif: `${String(prepares)} bon(s) de commande` };
 }
