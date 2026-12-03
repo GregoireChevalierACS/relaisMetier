@@ -1,0 +1,6 @@
+{
+  "envoyeDepuis": "devis",
+  "destinataires": [{ "nom": "Direction", "adresse": "direction@atelier-thermique.test" }],
+  "gabarit": "gabarits/tableau-de-bord.xlsx",
+  "modele": "modeles/tableau-de-bord.json"
+}

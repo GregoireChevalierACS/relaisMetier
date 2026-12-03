@@ -20,7 +20,7 @@ import {
   type EtatDuContrat,
 } from './contrats.js';
 import { genererLesCourriels, type AttenduDeCourriel } from './courriels.js';
-import { JOUR_DE_REFERENCE } from './dates.js';
+import { JOUR_DE_REFERENCE, versIso } from './dates.js';
 import { messageId, versEml } from './eml.js';
 import { BOITES, ENTREPRISE, type Boite } from './entreprise.js';
 import { instantDEnvoi, messageIdDEnvoi, versEmlDEnvoi } from './envoyes.js';
@@ -34,6 +34,7 @@ import {
   messageIdDeReponse,
   versEmlDeReponse,
 } from './reponses.js';
+import { tableauDeBordAttendu, type TableauDeBordAttendu } from './tableauDeBord.js';
 import { messageIdDeTransfert, versEmlDeTransfert } from './transferts.js';
 
 export const GRAINE_PAR_DEFAUT = 42;
@@ -208,6 +209,8 @@ export interface Manifeste {
       }[];
     };
   };
+  /** Le tableau de bord du jour de référence, un lundi : chaque chiffre se recompte à la main. */
+  readonly tableauDeBord: TableauDeBordAttendu;
   /** Empreinte SHA-256 de chaque fichier généré, manifeste exclu. */
   readonly empreintes: Readonly<Record<string, string>>;
 }
@@ -410,6 +413,12 @@ export async function genererLeJeu(graine: number): Promise<Jeu> {
       },
       contrats: { onglet: ONGLETS.contrats, parMois: exportsDesContrats },
     },
+    tableauDeBord: tableauDeBordAttendu({
+      // Envoyés à 10 h à Paris : le même jour qu'en UTC.
+      envois: modele.devis.map((devis) => versIso(instantDEnvoi(devis))),
+      relances: relances.flatMap(({ jours }) => jours),
+      signatures: modele.devisSignes.map(({ dateDeSignature }) => dateDeSignature),
+    }),
     empreintes: Object.fromEntries(
       fichiers.map(({ chemin, contenu }) => [chemin, empreinte(contenu)]),
     ),

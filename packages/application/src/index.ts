@@ -69,6 +69,7 @@ export type {
 } from './ports.js';
 export { regrouperLesDevisEnSuivi } from './devisEnSuivi.js';
 export {
+  COLONNES_DES_DEVIS_SIGNES,
   preparerLesCommandes,
   type DependancesDesCommandes,
   type FournisseurConnu,
@@ -90,3 +91,23 @@ export {
   type PreparationDesRappels,
 } from './rappels.js';
 export type { CourrierReserve, JournalDesRappels } from './ports.js';
+export {
+  COLONNES_DES_SEMAINES,
+  creerLeTableauDeBord,
+  EMPREINTE_DES_SEMAINES,
+  PARAMETRES_DU_TABLEAU,
+  SOURCE_DES_SEMAINES,
+  type CasDUsageDuTableauDeBord,
+  type CompteRenduDuTableauDeBord,
+  type ConfigurationDuTableauDeBord,
+  type DependancesDuTableauDeBord,
+  type ProblemeDuTableauDeBord,
+} from './tableauDeBord.js';
+export type {
+  ExpediteurDuTableauDeBord,
+  FaitsDuTableauDeBord,
+  JournalDuTableauDeBord,
+  RegistreDesSignatures,
+  SignatureDeDevis,
+  TableauAEnvoyer,
+} from './ports.js';

@@ -13,6 +13,7 @@ import {
   creerLeTri,
   creerLesCasDUsageDesBoites,
   type BoiteGeree,
+  type CasDUsageDuTableauDeBord,
   type JournalDesTraitements,
   type Modeles,
 } from '@relaismetier/application';
@@ -32,6 +33,17 @@ import { creerLApplication } from './application.js';
 import { EN_TETE_DU_SECRET } from './authentification.js';
 
 const SECRET = 'secret-de-test-suffisamment-long-0123';
+
+const COMPTE_RENDU = {
+  semaine: { du: '2027-02-22', au: '2027-02-28' },
+  envoye: true,
+  devisEnvoyes: 2,
+  relances: 1,
+  devisSignes: 1,
+};
+const TABLEAU_ENVOYE: CasDUsageDuTableauDeBord = {
+  envoyer: () => Promise.resolve({ ok: true, value: COMPTE_RENDU }),
+};
 
 const uneBoite = (
   id: string,
@@ -55,6 +67,7 @@ function uneApplication(
     redacteurDAccompagnement: new RedacteurDAccompagnementScripte(),
     classeur: new ClasseurScripte(),
   },
+  tableauDeBord: CasDUsageDuTableauDeBord = TABLEAU_ENVOYE,
 ) {
   const gerees = [
     uneBoite('devis', new BoiteEnMemoire([unCourriel({ recuLe: INSTANT_DE_REFERENCE })])),
@@ -82,6 +95,7 @@ function uneApplication(
     tri,
     relances,
     alertes,
+    tableauDeBord,
     signalerUnePanne,
   });
 }
@@ -346,5 +360,48 @@ describe('POST /alertes', () => {
     expect(await reponse.json()).toMatchObject({
       type: 'urn:relaismetier:probleme:requete-invalide',
     });
+  });
+});
+
+describe('POST /tableau-de-bord', () => {
+  const envoyer = (tableauDeBord?: CasDUsageDuTableauDeBord, signalerUnePanne = vi.fn()) =>
+    uneApplication(signalerUnePanne, undefined, undefined, tableauDeBord).request(
+      '/tableau-de-bord',
+      { method: 'POST', ...authentifiee() },
+    );
+
+  it('envoie le tableau de la semaine écoulée, et dit ce qu’il contenait', async () => {
+    const reponse = await envoyer();
+    expect(reponse.status).toBe(200);
+    expect(await reponse.json()).toEqual(COMPTE_RENDU);
+  });
+
+  it('répond 502 quand l’envoi est impossible, pour que n8n réessaie', async () => {
+    const reponse = await envoyer({
+      envoyer: () => Promise.resolve({ ok: false, error: { kind: 'envoi-impossible' } }),
+    });
+    expect(reponse.status).toBe(502);
+    expect(await reponse.json()).toMatchObject({
+      type: 'urn:relaismetier:probleme:envoi-impossible',
+    });
+  });
+
+  it('signale un gabarit qui ne se remplit pas, sans en donner le détail à l’appelant', async () => {
+    const signalerUnePanne = vi.fn();
+    const reponse = await envoyer(
+      {
+        envoyer: () =>
+          Promise.resolve({
+            ok: false,
+            error: { kind: 'tableau-invalide', details: ['cellule B3 : formule'] },
+          }),
+      },
+      signalerUnePanne,
+    );
+    expect(reponse.status).toBe(500);
+    expect(JSON.stringify(await reponse.json())).not.toContain('B3');
+    expect(signalerUnePanne).toHaveBeenCalledWith(
+      new Error('Tableau de bord impossible à remplir : cellule B3 : formule'),
+    );
   });
 });

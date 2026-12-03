@@ -1,3 +1,4 @@
+import type { PieceJointe } from '@mailhelper/application';
 import type { Correspondant, Courriel, IdDeCourriel } from '@mailhelper/domain';
 import type {
   CleDeTraitement,
@@ -5,6 +6,7 @@ import type {
   EtatAnnonce,
   EtatDeCommande,
   EtatDeTraitement,
+  Jour,
   RangDeRelance,
   Traitement,
 } from '@relaismetier/domain';
@@ -251,4 +253,59 @@ export interface JournalDesRappels {
   reserverLeCourrier(courrier: CourrierReserve): Promise<boolean>;
   /** Libère un courrier dont le dépôt a échoué : il sera retenté. */
   libererLeCourrier(cle: string): Promise<void>;
+}
+
+/** Un devis signé, lu dans l'export des devis signés : il compte au tableau de bord. */
+export interface SignatureDeDevis {
+  readonly devis: string;
+  readonly signeLe: Jour;
+}
+
+/** Ce que la lecture de l'export des devis signés retient pour le tableau de bord. */
+export interface RegistreDesSignatures {
+  /** Note les signatures encore inconnues ; un devis déjà noté garde sa première date. */
+  noterLesSignatures(signatures: readonly SignatureDeDevis[]): Promise<void>;
+}
+
+/** Les faits que compte le tableau de bord, à partir d'un instant et d'un jour donnés. */
+export interface FaitsDuTableauDeBord {
+  /** Instant du premier envoi de chaque devis, toutes boîtes : un devis renvoyé compte une fois. */
+  readonly envois: readonly number[];
+  /** Instant de chaque relance de devis faite ; celles des commandes ne comptent pas. */
+  readonly relances: readonly number[];
+  /** Jour de chaque signature notée. */
+  readonly signatures: readonly Jour[];
+}
+
+/**
+ * Les faits du tableau de bord, et les semaines déjà envoyées : ce qui garantit qu'un tableau ne
+ * part qu'une fois, même si n8n rejoue le déclenchement. Contrat vérifié par
+ * `verifierLeContratDuJournalDuTableauDeBord`, pour la doublure en mémoire comme pour PostgreSQL.
+ */
+export interface JournalDuTableauDeBord extends RegistreDesSignatures {
+  /** Les envois et relances à partir de `instant`, les signatures à partir de `jour`. */
+  lireLesFaits(depuis: {
+    readonly instant: number;
+    readonly jour: Jour;
+  }): Promise<FaitsDuTableauDeBord>;
+  /**
+   * Réserve l'envoi du tableau de la semaine (par son lundi). Vrai si cet appel l'obtient ; faux
+   * s'il l'était déjà. Atomique : de deux déclenchements simultanés, un seul envoie.
+   */
+  reserverLaSemaine(lundi: Jour, envoyeLe: number): Promise<boolean>;
+  /** Libère une semaine dont l'envoi a échoué : il sera retenté. */
+  libererLaSemaine(lundi: Jour): Promise<void>;
+}
+
+/** Le tableau de bord prêt à partir, le classeur joint. */
+export interface TableauAEnvoyer {
+  readonly a: readonly Correspondant[];
+  readonly objet: string;
+  readonly corps: string;
+  readonly classeur: PieceJointe;
+}
+
+/** Envoie le tableau de bord à la direction, par SMTP : un message interne, jamais à un client. */
+export interface ExpediteurDuTableauDeBord {
+  envoyer(tableau: TableauAEnvoyer): Promise<void>;
 }

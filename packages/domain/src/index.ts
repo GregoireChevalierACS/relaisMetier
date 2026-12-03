@@ -30,6 +30,7 @@ export {
   estOuvre,
   heureDans,
   jourDans,
+  jourDeLaSemaine,
   joursFeries,
   premierJourOuvre,
   type Absence,
@@ -63,6 +64,7 @@ export {
   texteDuBon,
   type BonRefuse,
   type RefusDeLExport,
+  type SignatureIllisible,
 } from './Commande.js';
 export {
   descriptionDuSuivi,
@@ -92,3 +94,17 @@ export {
   type RefusDesContrats,
   type RendezVous,
 } from './Rappel.js';
+export {
+  indicateursDe,
+  indicateursParSemaine,
+  lundiDe,
+  objetDuTableauDeBord,
+  SEMAINES_DU_TABLEAU,
+  semaineEnToutesLettres,
+  semaineEcoulee,
+  semainesEcoulees,
+  texteDuTableauDeBord,
+  type FaitsDuTableau,
+  type IndicateursDeLaSemaine,
+  type Semaine,
+} from './TableauDeBord.js';

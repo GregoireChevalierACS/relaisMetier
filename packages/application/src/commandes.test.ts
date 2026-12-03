@@ -21,6 +21,7 @@ import { creerLesCasDUsageDesBoites } from './boites.js';
 import { preparerLesCommandes, type PreparationDesCommandes } from './commandes.js';
 import {
   JournalDesCommandesEnMemoire,
+  JournalDuTableauDeBordEnMemoire,
   JournalEnMemoire,
   suivie,
   uneCommande,
@@ -36,7 +37,7 @@ verifierLeContratDuJournalDesCommandes('en mémoire', () =>
 const DIRECTION = 'direction@atelier-thermique.test';
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
-const ENTETES_DEVIS = ['N° devis', 'Client', 'Objet'];
+const ENTETES_DEVIS = ['N° devis', 'Client', 'Objet', 'Date de signature'];
 const ENTETES_LIGNES = ['N° devis', 'Référence', 'Désignation', 'Quantité', 'Fournisseur'];
 const SOURCES: readonly SourceDuModele[] = [
   { id: 'devis', libelle: 'Devis', empreinte: { onglet: 'Devis signés', entetes: ENTETES_DEVIS } },
@@ -50,8 +51,8 @@ const unExport = (lignes: ValeurCellule[][]): Classeur => ({
       nom: 'Devis signés',
       lignes: [
         ENTETES_DEVIS,
-        ['D-1', 'Claire Girard', 'Chaudière'],
-        ['D-2', 'Pierre Fournier', 'Radiateurs'],
+        ['D-1', 'Claire Girard', 'Chaudière', '2027-02-20'],
+        ['D-2', 'Pierre Fournier', 'Radiateurs', '24/02/2027'],
       ],
     },
     { nom: 'Lignes', lignes: [ENTETES_LIGNES, ...lignes] },
@@ -76,6 +77,7 @@ const EXPORTS: Readonly<Record<string, Classeur>> = {
   'main-d-oeuvre.xlsx': unExport([['D-1', 'MO', 'Pose', 1, '']]),
   'sans-fournisseur.xlsx': {
     feuilles: [
+      { nom: 'Devis signés', lignes: [ENTETES_DEVIS] },
       {
         nom: 'Lignes',
         lignes: [
@@ -85,6 +87,29 @@ const EXPORTS: Readonly<Record<string, Classeur>> = {
       },
     ],
   },
+  'signature-illisible.xlsx': {
+    feuilles: [
+      {
+        nom: 'Devis signés',
+        lignes: [ENTETES_DEVIS, ['D-1', 'Claire Girard', 'Chaudière', 'hier'], []],
+      },
+      { nom: 'Lignes', lignes: [ENTETES_LIGNES, ['D-1', 'CH-24', 'Chaudière gaz', 1, 'Distri']] },
+    ],
+  },
+  'sans-date.xlsx': {
+    feuilles: [
+      {
+        nom: 'Devis signés',
+        lignes: [
+          ['N° devis', 'Client', 'Objet'],
+          ['D-1', 'Claire', 'X'],
+        ],
+      },
+      { nom: 'Lignes', lignes: [ENTETES_LIGNES, ['D-1', 'CH-24', 'Chaudière gaz', 1, 'Distri']] },
+    ],
+  },
+  'sans-devis.xlsx': { feuilles: [{ nom: 'Lignes', lignes: [ENTETES_LIGNES] }] },
+  'sans-lignes.xlsx': { feuilles: [{ nom: 'Devis signés', lignes: [ENTETES_DEVIS] }] },
   'modifie.xlsx': { feuilles: [{ nom: 'Articles', lignes: [ENTETES_LIGNES] }] },
 };
 
@@ -165,6 +190,7 @@ const unePreparation = (
   depositaire: new DepositaireEnMemoire(),
   boiteDesBrouillons: 'commandes',
   expediteursAutorises: [DIRECTION],
+  devis: SOURCES[0]?.empreinte ?? { entetes: [] },
   lignes: SOURCES[1]?.empreinte ?? { entetes: [] },
   fournisseurs: [
     fournisseur('distritherm', 'Distri', 'commandes@distritherm.test'),
@@ -174,6 +200,7 @@ const unePreparation = (
   ouvreur: { ouvrir: () => Promise.resolve(gabarit) },
   fuseau: 'Europe/Paris',
   journal: new JournalDesCommandesEnMemoire(),
+  signatures: new JournalDuTableauDeBordEnMemoire(),
   ...surcharge,
 });
 
@@ -324,7 +351,19 @@ describe('preparerLesCommandes', () => {
       'un export de structure inconnue',
       [unClasseur('modifie.xlsx')],
       DIRECTION,
-      '« modifie.xlsx » n’a pas la structure de l’export des devis signés (onglet « Lignes » introuvable (onglets présents : « Articles »))',
+      '« modifie.xlsx » n’a pas la structure de l’export des devis signés (onglet « Devis signés » introuvable (onglets présents : « Articles ») ; onglet « Lignes » introuvable (onglets présents : « Articles »))',
+    ],
+    [
+      'un export sans l’onglet des devis',
+      [unClasseur('sans-devis.xlsx')],
+      DIRECTION,
+      '« sans-devis.xlsx » n’a pas la structure de l’export des devis signés (onglet « Devis signés » introuvable (onglets présents : « Lignes »))',
+    ],
+    [
+      'un export sans l’onglet des lignes',
+      [unClasseur('sans-lignes.xlsx')],
+      DIRECTION,
+      '« sans-lignes.xlsx » n’a pas la structure de l’export des devis signés (onglet « Lignes » introuvable (onglets présents : « Devis signés »))',
     ],
     [
       'un export sans article à commander',
@@ -472,5 +511,55 @@ describe('par le tri', () => {
       signalerUnePanne: vi.fn(),
     });
     expect(await tri.trier('envoi-commandes')).toMatchObject({ ok: true, value: { aRetenter: 1 } });
+  });
+});
+
+describe('signatures des devis, pour le tableau de bord', () => {
+  const signaturesDe = ({ signatures }: PreparationDesCommandes) =>
+    signatures instanceof JournalDuTableauDeBordEnMemoire ? [...signatures.signatures] : [];
+
+  it('note la date de signature de chaque devis de l’export, écrite à l’ISO ou en français', async () => {
+    const preparation = unePreparation();
+    await preparer(undefined, { preparation }).etat;
+    expect(signaturesDe(preparation)).toEqual([
+      ['D-1', '2027-02-20'],
+      ['D-2', '2027-02-24'],
+    ]);
+  });
+
+  it('note aussi les devis sans article à commander', async () => {
+    const preparation = unePreparation();
+    await preparer([unClasseur('main-d-oeuvre.xlsx')], { preparation }).etat;
+    expect(signaturesDe(preparation)).toHaveLength(2);
+  });
+
+  it('prépare les bons, mais signale une date de signature illisible', async () => {
+    const preparation = unePreparation();
+    const etat = await preparer([unClasseur('signature-illisible.xlsx')], { preparation }).etat;
+    expect(etat).toEqual({
+      kind: 'mis-de-cote',
+      cause:
+        '1 bon(s) préparé(s), en brouillon. Date de signature illisible, à compter à la main au tableau de bord : D-1 (« hier »).',
+      tentatives: 0,
+    });
+    expect(signaturesDe(preparation)).toEqual([]);
+  });
+
+  it('lit comme illisible une date que l’empreinte ne nomme pas', async () => {
+    const preparation = unePreparation({
+      devis: { onglet: 'Devis signés', entetes: ['N° devis', 'Client', 'Objet'] },
+    });
+    const etat = await preparer([unClasseur('sans-date.xlsx')], { preparation }).etat;
+    expect(etat.kind === 'mis-de-cote' && etat.cause).toMatch(/: D-1 \(« {2}»\)\.$/u);
+  });
+
+  it('retente l’export si les signatures ne peuvent pas être notées, sans préparer de bon', async () => {
+    const preparation = unePreparation({
+      signatures: { noterLesSignatures: () => Promise.reject(new Error('base injoignable')) },
+    });
+    const { etat, signalerUnePanne } = preparer(undefined, { preparation });
+    expect(await etat).toMatchObject({ kind: 'a-trier' });
+    expect(signalerUnePanne).toHaveBeenCalledWith(new Error('base injoignable'));
+    expect(depotsDe(preparation)).toEqual([]);
   });
 });

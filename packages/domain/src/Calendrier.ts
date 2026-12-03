@@ -92,7 +92,7 @@ const DIMANCHE = 0;
 const JEUDI = 4;
 
 /** 0 pour dimanche, 6 pour samedi, comme Date.prototype.getUTCDay. */
-const jourDeLaSemaine = (jour: Jour): number => {
+export const jourDeLaSemaine = (jour: Jour): number => {
   const joursDepuis1970 = Math.floor(versMillisecondes(jour) / UN_JOUR_EN_MILLISECONDES);
   return (((joursDepuis1970 + JEUDI) % 7) + 7) % 7;
 };

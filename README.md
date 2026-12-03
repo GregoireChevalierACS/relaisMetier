@@ -85,6 +85,10 @@ Une commande envoyée restée sans nouvelles de son fournisseur est relancée co
 
 Chaque mois, transférez l'export Excel des contrats d'entretien à `envoi-contrats@` : `accueil@` reçoit en brouillon un rappel pour chaque échéance du mois ou du mois suivant sans rendez-vous, et une confirmation pour chaque rendez-vous à venir, adressés au client ([ADR 0010](docs/adr/0010-rappels-d-entretien.md)). L'échéance est la date anniversaire de la dernière visite ; le rendez-vous et son heure sont deux colonnes de l'export. La structure de l'export est décrite dans [config/contrats.json](config/contrats.json). Un courrier n'est jamais préparé deux fois, même si l'export du mois suivant couvre encore la même échéance. Les textes sont écrits d'avance : aucune clé d'API n'est nécessaire.
 
+### Tableau de bord
+
+Chaque lundi à 8 h, le workflow « Envoyer le tableau de bord » fait envoyer à la direction le classeur de la semaine écoulée : devis envoyés, relances faites et devis signés, avec les sept semaines d'avant ([ADR 0011](docs/adr/0011-tableau-de-bord.md)). Les chiffres sont comptés sur les faits déjà en base : envois de devis et relances relevés dans les boîtes, dates de signature lues dans l'export des devis signés transféré à `envoi-commandes@`. Le classeur est rempli par FindAndFill dans le gabarit [config/gabarits/tableau-de-bord.xlsx](config/gabarits/tableau-de-bord.xlsx) ; la boîte d'envoi (qui doit avoir son serveur SMTP) et les destinataires sont dans [config/tableau-de-bord.json](config/tableau-de-bord.json). Un tableau ne part qu'une fois par semaine, même si le workflow est relancé.
+
 ### Alertes
 
 Quand un workflow échoue, le workflow d'erreur « Alerter l'administrateur » écrit à `ADRESSE_DE_L_ADMINISTRATEUR`, au plus une fois par heure et par cause (le service décide, n8n envoie). Par défaut, les alertes partent par GreenMail vers une adresse fictive ; pour un vrai serveur, décommentez dans `.env` les variables `SMTP_*` de `.env.example`, puis relancez la pile : `n8n-init` réenregistre l'identifiant SMTP à chaque démarrage.
@@ -98,7 +102,7 @@ Toutes les données du projet sont fictives et générées par graine :
 ```sh
 pnpm generer:jeu --graine 42   # écrit donnees-synthetiques/ (courriels, devis PDF, réponses aux devis, exports Excel, attendus.json)
 pnpm jeu:charger               # vide les boîtes de GreenMail, y charge les courriels reçus et les devis envoyés
-pnpm generer:gabarits          # régénère les gabarits des bons de commande de config/gabarits/
+pnpm generer:gabarits          # régénère les gabarits des bons de commande et du tableau de bord (config/gabarits/)
 ```
 
 La même graine redonne exactement les mêmes fichiers. Les attendus de chaque fichier (catégorie d'un courriel, champs d'un devis, jours de relance…) sont dans `attendus.json`. Le détail est dans la [feuille de route](ROADMAP.md#phase-1--jeu-de-données-synthétique).

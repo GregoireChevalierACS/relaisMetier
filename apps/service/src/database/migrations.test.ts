@@ -37,10 +37,12 @@ describe('migrations', () => {
       'alertes',
       'commandes',
       'devis_envoyes',
+      'devis_signes',
       'messages_des_clients',
       'migrations',
       'rappels',
       'relances',
+      'tableaux_de_bord',
       'traitements',
     ]);
   });

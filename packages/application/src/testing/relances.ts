@@ -61,6 +61,14 @@ export class JournalDesRelancesEnMemoire implements JournalDesRelances {
     this.relances.delete(ensemble(cle.boite, cle.numero, String(cle.rang)));
     return Promise.resolve();
   }
+
+  /** Les envois et relances inscrits : ce que lit le tableau de bord, comme dans la même base. */
+  faits(): {
+    readonly envois: readonly EnvoiDeDevis[];
+    readonly relances: readonly (CleDeRelance & RelanceFaite)[];
+  } {
+    return { envois: [...this.envois.values()], relances: [...this.relances.values()] };
+  }
 }
 
 /** Les champs d'un devis lu, pour les tests. */

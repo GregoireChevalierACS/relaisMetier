@@ -250,4 +250,31 @@ describe('genererLeJeu', async () => {
       });
     }
   });
+
+  it('attend le tableau de bord du lundi 1er mars, recompté à la main', () => {
+    // Envois : D-0001 à D-0003 la semaine du 1er février, D-0004 et D-0005 celle du 8, D-0006 et
+    // D-0007 celle du 15, D-0008 le 22. Relances : le 4 ; le 8 et le 10 ; deux le 15 et le 19 ;
+    // deux le 22, deux le 25 et le 26 (celles de mars viendront après). Une signature par semaine :
+    // les 7, 10, 15 et 25 février.
+    const { envoyeLe, semaines } = jeu.manifeste.tableauDeBord;
+    expect(envoyeLe).toBe('2027-03-01');
+    expect(semaines.map(({ du, au }) => [du, au])[0]).toEqual(['2027-01-04', '2027-01-10']);
+    expect(
+      semaines.map(({ du, devisEnvoyes, relances, devisSignes }) => [
+        du,
+        devisEnvoyes,
+        relances,
+        devisSignes,
+      ]),
+    ).toEqual([
+      ['2027-01-04', 0, 0, 0],
+      ['2027-01-11', 0, 0, 0],
+      ['2027-01-18', 0, 0, 0],
+      ['2027-01-25', 0, 0, 0],
+      ['2027-02-01', 3, 1, 1],
+      ['2027-02-08', 2, 2, 1],
+      ['2027-02-15', 2, 3, 1],
+      ['2027-02-22', 1, 5, 1],
+    ]);
+  });
 });

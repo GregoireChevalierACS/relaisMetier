@@ -13,11 +13,13 @@ import { creerLaBoiteImap, creerLeDepositaireImap, type ConnexionImap } from '@m
 import {
   creerLesAlertes,
   creerLesRelances,
+  creerLeTableauDeBord,
   creerLeTri,
   creerLesCasDUsageDesBoites,
   type BoiteGeree,
   type JournalDesCommandes,
   type JournalDesRappels,
+  type JournalDuTableauDeBord,
   type Modeles,
 } from '@relaismetier/application';
 import pg from 'pg';
@@ -30,10 +32,12 @@ import {
   type ConfigurationDesCommandes,
 } from './configurationDesCommandes.js';
 import { lireLaConfigurationDesContrats } from './configurationDesContrats.js';
+import { lireLaConfigurationDuTableauDeBord } from './configurationDuTableauDeBord.js';
 import { creerLeJournalDesAlertesPostgres } from './database/journalDesAlertesPostgres.js';
 import { creerLeJournalDesCommandesPostgres } from './database/journalDesCommandesPostgres.js';
 import { creerLeJournalDesRappelsPostgres } from './database/journalDesRappelsPostgres.js';
 import { creerLeJournalDesRelancesPostgres } from './database/journalDesRelancesPostgres.js';
+import { creerLeJournalDuTableauDeBordPostgres } from './database/journalDuTableauDeBordPostgres.js';
 import { creerLeJournalPostgres } from './database/journalPostgres.js';
 import { migrer } from './database/migrations.js';
 import { creerLApplication } from './http/application.js';
@@ -45,7 +49,7 @@ import {
   creerLeTrieurClaude,
 } from './llm/modelesClaude.js';
 import { lireLeModeleDeDevis } from './modeleDeDevis.js';
-import { creerLExpediteurSmtp } from './smtp/expediteurSmtp.js';
+import { creerLExpediteurDuTableauDeBord, creerLExpediteurSmtp } from './smtp/expediteurSmtp.js';
 
 const horlogeSysteme: Horloge = {
   maintenant() {
@@ -64,6 +68,8 @@ interface Contexte {
   /** Lue et vérifiée seulement si une boîte prépare des commandes. */
   readonly commandes: () => ConfigurationDesCommandes;
   readonly journalDesCommandes: JournalDesCommandes;
+  /** Les signatures lues dans l'export des devis signés, comptées au tableau de bord. */
+  readonly journalDuTableauDeBord: JournalDuTableauDeBord;
   /** Lue et vérifiée seulement si une boîte prépare des rappels. */
   readonly contrats: () => EmpreinteSource;
   readonly journalDesRappels: JournalDesRappels;
@@ -131,6 +137,7 @@ function versLaBoiteGeree(boite: ConfigurationDeBoite, contexte: Contexte): Boit
             ouvreur: ouvreurGabaritXlsx,
             fuseau: contexte.fuseau,
             journal: contexte.journalDesCommandes,
+            signatures: contexte.journalDuTableauDeBord,
           },
         }),
     ...(rappels === null || pourLesRappels === undefined
@@ -185,6 +192,12 @@ async function demarrer(): Promise<void> {
   const configurationDesBoites = lireLesBoites(process.env, lireUnFichier);
   // Lu avant toute requête : un calendrier faux empêche le service de démarrer.
   const calendrier = lireLeCalendrier(process.env, lireUnFichier);
+  const tableau = lireLaConfigurationDuTableauDeBord(
+    process.env,
+    configurationDesBoites,
+    lireUnFichier,
+    (chemin) => readFileSync(chemin),
+  );
   // Le schéma est mis à jour avant d'accepter la moindre requête.
   const pool = new pg.Pool({ connectionString: configuration.urlDeLaBase });
   const migrations = await migrer(pool);
@@ -207,12 +220,14 @@ async function demarrer(): Promise<void> {
   let configurationDesContrats: EmpreinteSource | undefined;
   const lesContrats = () =>
     (configurationDesContrats ??= lireLaConfigurationDesContrats(process.env, lireUnFichier));
+  const journalDuTableauDeBord = creerLeJournalDuTableauDeBordPostgres(pool);
   const boites = configurationDesBoites.map((boite) =>
     versLaBoiteGeree(boite, {
       toutes: configurationDesBoites,
       modeleDeDevis: lireLeModele,
       commandes: lesCommandes,
       journalDesCommandes: creerLeJournalDesCommandesPostgres(pool),
+      journalDuTableauDeBord,
       contrats: lesContrats,
       journalDesRappels: creerLeJournalDesRappelsPostgres(pool),
       fuseau: calendrier.fuseau,
@@ -256,8 +271,30 @@ async function demarrer(): Promise<void> {
       calendrier,
       signalerUnePanne,
     }),
+    tableauDeBord: creerLeTableauDeBord({
+      configuration: tableau.configuration,
+      journal: journalDuTableauDeBord,
+      // Un message interne, à la direction : il part quel que soit l'interrupteur des relances.
+      expediteur: creerLExpediteurDuTableauDeBord({
+        serveur: {
+          ...tableau.boite.smtp,
+          utilisateur: tableau.boite.imap.utilisateur,
+          motDePasse: tableau.boite.imap.motDePasse,
+        },
+        expediteur: { nom: tableau.boite.nom, adresse: tableau.boite.adresse },
+        copierDansLesEnvoyes: creerLaCopieDansLesEnvoyes(tableau.boite.imap),
+        signalerUnePanne,
+      }),
+      ouvreur: ouvreurGabaritXlsx,
+      horloge: horlogeSysteme,
+      fuseau: calendrier.fuseau,
+      signalerUnePanne,
+    }),
     signalerUnePanne,
   });
+  console.log(
+    `Tableau de bord : chaque lundi, depuis ${tableau.boite.id}, à ${tableau.configuration.destinataires.map(({ adresse }) => adresse).join(', ')}.`,
+  );
 
   const serveur = serve({ fetch: application.fetch, port: configuration.port }, ({ port }) => {
     console.log(
