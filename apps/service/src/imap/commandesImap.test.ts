@@ -7,7 +7,11 @@ import { lecteurSources, ouvreurGabaritXlsx } from '@findandfill/adapters-fichie
 import { HorlogeFixe, unInstant } from '@mailhelper/application/testing';
 import { creerLaBoiteImap, creerLeDepositaireImap, type ConnexionImap } from '@mailhelper/imap';
 import { creerLesCasDUsageDesBoites, creerLeTri, type BoiteGeree } from '@relaismetier/application';
-import { JournalDesCommandesEnMemoire, JournalEnMemoire } from '@relaismetier/application/testing';
+import {
+  JournalDesCommandesEnMemoire,
+  JournalDuTableauDeBordEnMemoire,
+  JournalEnMemoire,
+} from '@relaismetier/application/testing';
 import { genererLeJeu, GRAINE_PAR_DEFAUT } from '@relaismetier/jeu-synthetique';
 import ExcelJS from 'exceljs';
 import { ImapFlow } from 'imapflow';
@@ -86,6 +90,7 @@ describe('bons de commande d’un export transféré, par IMAP', async () => {
       client.append('INBOX', source, [], new Date('2027-02-26T07:00:00Z')),
     );
 
+    const signatures = new JournalDuTableauDeBordEnMemoire();
     const boite: BoiteGeree = {
       id: 'envoi-commandes',
       adresse: dediee.utilisateur,
@@ -108,6 +113,7 @@ describe('bons de commande d’un export transféré, par IMAP', async () => {
         ouvreur: ouvreurGabaritXlsx,
         fuseau: 'Europe/Paris',
         journal: new JournalDesCommandesEnMemoire(),
+        signatures,
       },
     };
     const horloge = new HorlogeFixe(unInstant(Date.parse('2027-02-26T09:00:00Z')));
@@ -128,6 +134,15 @@ describe('bons de commande d’un export transféré, par IMAP', async () => {
     });
     expect(signalerUnePanne).not.toHaveBeenCalled();
     expect(await tri.trier('envoi-commandes')).toMatchObject({ ok: true, value: { traites: 0 } });
+    // Les dates de signature, lues dans le classeur, pour le tableau de bord.
+    expect(Object.fromEntries(signatures.signatures)).toEqual(
+      Object.fromEntries(
+        jeu.manifeste.exports.devisSignes.attendu.map(({ numero, dateDeSignature }) => [
+          numero,
+          dateDeSignature,
+        ]),
+      ),
+    );
 
     const brouillons = await lireLesBrouillons(commandes);
     const attendus = transfert?.attendu.bons ?? [];
