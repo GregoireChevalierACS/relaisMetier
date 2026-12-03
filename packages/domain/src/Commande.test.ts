@@ -95,4 +95,22 @@ describe('messageDesBonsRefuses', () => {
       messageDesBonsRefuses([{ kind: 'bon-invalide', numero: 'BC-1', details: ['a', 'b'] }], 0),
     ).toBe('Aucun bon n’a été préparé. Non préparés, à passer à la main : BC-1 : a ; b.');
   });
+
+  it('dit quelles signatures ne sont pas comptées au tableau de bord', () => {
+    expect(
+      messageDesBonsRefuses([], 3, [
+        { devis: 'D-1', valeur: 'hier' },
+        { devis: 'D-2', valeur: '' },
+      ]),
+    ).toBe(
+      '3 bon(s) préparé(s), en brouillon. Date de signature illisible, à compter à la main au tableau de bord : D-1 (« hier »), D-2 («  »).',
+    );
+    expect(
+      messageDesBonsRefuses([{ kind: 'fournisseur-inconnu', devis: 'D-1', fournisseur: 'X' }], 0, [
+        { devis: 'D-1', valeur: 'hier' },
+      ]),
+    ).toBe(
+      'Aucun bon n’a été préparé. Non préparés, à passer à la main : devis D-1 : fournisseur « X » absent de config/commandes.json. Date de signature illisible, à compter à la main au tableau de bord : D-1 (« hier »).',
+    );
+  });
 });

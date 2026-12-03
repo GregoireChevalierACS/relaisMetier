@@ -58,8 +58,24 @@ export function messageDuRefusDeLExport(refus: RefusDeLExport): string {
   }
 }
 
-/** Les bons refusés d'un export dont les autres bons ont, eux, été préparés. */
-export function messageDesBonsRefuses(bons: readonly BonRefuse[], prepares: number): string {
+/**
+ * Un devis signé dont la date de signature ne se lit pas : ses bons sont préparés, mais il n'est
+ * pas compté au tableau de bord.
+ */
+export interface SignatureIllisible {
+  readonly devis: string;
+  readonly valeur: string;
+}
+
+/**
+ * Les bons refusés d'un export dont les autres bons ont, eux, été préparés, et les devis dont la
+ * signature n'a pas pu être notée.
+ */
+export function messageDesBonsRefuses(
+  bons: readonly BonRefuse[],
+  prepares: number,
+  signatures: readonly SignatureIllisible[] = [],
+): string {
   const details = bons.map((bon) =>
     bon.kind === 'fournisseur-inconnu'
       ? `devis ${bon.devis} : fournisseur « ${bon.fournisseur} » absent de config/commandes.json`
@@ -69,5 +85,13 @@ export function messageDesBonsRefuses(bons: readonly BonRefuse[], prepares: numb
     prepares === 0
       ? 'Aucun bon n’a été préparé.'
       : `${String(prepares)} bon(s) préparé(s), en brouillon.`;
-  return `${faits} Non préparés, à passer à la main : ${details.join(' ; ')}.`;
+  return [
+    faits,
+    ...(details.length === 0 ? [] : [`Non préparés, à passer à la main : ${details.join(' ; ')}.`]),
+    ...(signatures.length === 0
+      ? []
+      : [
+          `Date de signature illisible, à compter à la main au tableau de bord : ${signatures.map(({ devis, valeur }) => `${devis} (« ${valeur} »)`).join(', ')}.`,
+        ]),
+  ].join(' ');
 }
