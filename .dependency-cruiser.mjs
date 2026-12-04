@@ -66,11 +66,11 @@ export default {
     {
       name: 'imap-confine',
       comment:
-        "Seul l'adapter imap ouvre une connexion aux boîtes. Exception : la commande qui charge le jeu synthétique dans GreenMail, outil de test jamais livré.",
+        "Seul l'adapter imap ouvre une connexion aux boîtes. Exceptions : la commande qui charge le jeu synthétique dans GreenMail, et les boîtes de test du banc de pointe, outils de test jamais livrés.",
       severity: 'error',
       from: {
         pathNot:
-          '^apps/service/src/(imap/|main\\.ts$)|^packages/jeu-synthetique/src/cli/charger\\.ts$',
+          '^apps/service/src/(imap/|main\\.ts$)|^packages/jeu-synthetique/src/cli/charger\\.ts$|^apps/service/src/evaluation/pointe/greenmail(\\.test)?\\.ts$',
       },
       to: { path: 'node_modules/imapflow/', dependencyTypesNot: ['type-only'] },
     },

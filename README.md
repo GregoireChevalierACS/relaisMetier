@@ -107,6 +107,19 @@ pnpm generer:gabarits          # régénère les gabarits des bons de commande e
 
 La même graine redonne exactement les mêmes fichiers. Les attendus de chaque fichier (catégorie d'un courriel, champs d'un devis, jours de relance…) sont dans `attendus.json`. Le détail est dans la [feuille de route](ROADMAP.md#phase-1--jeu-de-données-synthétique).
 
+## Banc de pointe
+
+Le banc rejoue une semaine chargée sur la vraie pile, avec un faux Claude à la place de l'API : rien n'est facturé. Il mesure le retard des courriels et le coût qu'aurait eu la semaine ([ADR 0012](docs/adr/0012-banc-de-pointe.md)). Il se lance depuis [batchTester](https://github.com/GregoireChevalierACS/batchTester), cloné à côté de ce dépôt :
+
+```sh
+# Depuis batchTester : une passe de la semaine de pointe par défaut (×3, parallélisme 2)
+pnpm --silent simuler ../testN8N/batchtester/pointe/systeme.json -n 1 -g 42
+# Ou dans l'interface, avec ses balayages (parallélisme, volume…)
+BATCHTESTER_SYSTEMES=../testN8N/batchtester pnpm studio
+```
+
+Le banc démarre lui-même la pile avec `compose.pointe.yaml` et arrête n8n, dont le relevé automatique se mêlerait aux cycles. Une passe dure quelques minutes de temps réel. Pour revenir à la pile normale : `docker compose up -d --force-recreate service n8n`.
+
 ## Modifier un workflow
 
 Les workflows sont du code : `n8n/workflows/*.json` fait foi.

@@ -5,6 +5,11 @@ export interface ConfigurationDeClaude {
   readonly cleDApi: string;
   readonly modeleDeTri: string;
   readonly modeleDeRedaction: string;
+  /**
+   * Autre adresse de l'API, pour le banc de pointe seulement (un faux Claude) : en production,
+   * l'adresse par défaut du SDK.
+   */
+  readonly urlDeLApi?: string;
 }
 
 export interface Configuration {
@@ -48,6 +53,9 @@ const schema = z.object({
     .regex(/^postgres(ql)?:\/\//, { error: 'doit être une URL postgres://' }),
   // Facultative : sans elle, le service relève les boîtes mais ne trie pas.
   ANTHROPIC_API_KEY: z.string().optional(),
+  URL_DE_L_API_CLAUDE: z
+    .url({ protocol: /^https?$/, error: 'doit être une URL http:// ou https://' })
+    .optional(),
   MODELE_DE_TRI: z
     .string()
     .min(1, { error: 'ne doit pas être vide' })
@@ -96,7 +104,14 @@ export function lireLaConfiguration(
     claude:
       cleDApi === ''
         ? null
-        : { cleDApi, modeleDeTri: data.MODELE_DE_TRI, modeleDeRedaction: data.MODELE_DE_REDACTION },
+        : {
+            cleDApi,
+            modeleDeTri: data.MODELE_DE_TRI,
+            modeleDeRedaction: data.MODELE_DE_REDACTION,
+            ...(data.URL_DE_L_API_CLAUDE === undefined
+              ? {}
+              : { urlDeLApi: data.URL_DE_L_API_CLAUDE }),
+          },
     fichierDesReponsesFrequentes: data.FICHIER_DES_REPONSES_FREQUENTES,
     alertes: { a: data.ADRESSE_DE_L_ADMINISTRATEUR, de: data.EXPEDITEUR_DES_ALERTES },
     envoiDesRelances: data.ENVOI_DES_RELANCES === 'actif',

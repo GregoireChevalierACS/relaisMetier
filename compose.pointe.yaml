@@ -1,0 +1,18 @@
+# Surcouche du banc de pointe (ADR 0012), jamais utilisée en production :
+#   docker compose -f compose.yaml -f compose.pointe.yaml …
+# Le service trie avec un faux Claude, lancé sur cette machine par le banc : aucune requête ne
+# part vers l'API, la clé factice ne sert qu'à activer le tri. Il ne relève que devis@ et accueil@,
+# avec le parallélisme de la passe (.pointe/boites.json, écrit par le banc), et il est publié sur
+# la boucle locale pour que le banc l'appelle à la place de n8n.
+services:
+  service:
+    environment:
+      ANTHROPIC_API_KEY: cle-factice-du-banc-de-pointe
+      URL_DE_L_API_CLAUDE: http://host.docker.internal:${PORT_DU_FAUX_CLAUDE:-8787}
+      FICHIER_DES_BOITES: /pointe/boites.json
+    volumes:
+      - ./.pointe:/pointe:ro
+    ports:
+      - '127.0.0.1:${PORT_DU_SERVICE_EN_POINTE:-3300}:3000'
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
