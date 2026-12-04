@@ -43,3 +43,13 @@ export { genererLesCasDEvaluation, type CasDEvaluation } from './evaluation.js';
 export type { Adresse } from './courriels.js';
 export { GABARITS, genererLesGabarits } from './gabarits.js';
 export { numeroDuBon, type ArticleCommande, type BonAttendu } from './bons.js';
+export {
+  COURRIELS_PAR_SEMAINE,
+  genererUneSemaineDePointe,
+  MARQUE_A_REDIGER,
+  versEmlDePointe,
+  type ArriveeDePointe,
+  type BoiteDePointe,
+  type EnvoiDePointe,
+  type ReglagesDeLaPointe,
+} from './pointe.js';
