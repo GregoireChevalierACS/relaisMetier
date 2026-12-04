@@ -21,6 +21,8 @@ export default defineConfig({
         'apps/service/src/main.ts',
         // Commande d'évaluation : elle ne fait que brancher le banc, testé en simulation.
         'apps/service/src/evaluation/evaluer.ts',
+        // Banc de pointe : il ne fait que brancher ses modules testés sur la pile Docker.
+        'apps/service/src/evaluation/pointe/systeme.ts',
         // Commandes du jeu synthétique : vérifiées en CI en les exécutant (génération répétée,
         // chargement dans GreenMail), puisqu'elles ne font que brancher des modules testés.
         'packages/jeu-synthetique/src/cli/**',
