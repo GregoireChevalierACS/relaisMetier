@@ -63,6 +63,19 @@ describe('lireLaConfiguration', () => {
     expect(configuration.fichierDesReponsesFrequentes).toBe('/config/faq.md');
   });
 
+  it("accepte une autre adresse de l'API Claude (banc de pointe), http ou https seulement", () => {
+    const avec = (URL_DE_L_API_CLAUDE: string) =>
+      lireLaConfiguration({ ...ENV, ANTHROPIC_API_KEY: 'factice', URL_DE_L_API_CLAUDE }).claude;
+    expect(avec('http://host.docker.internal:8787')?.urlDeLApi).toBe(
+      'http://host.docker.internal:8787',
+    );
+    expect(avec('https://exemple.test/claude')?.urlDeLApi).toBe('https://exemple.test/claude');
+    expect(() => avec('ftp://exemple.test')).toThrow(
+      'URL_DE_L_API_CLAUDE doit être une URL http:// ou https://',
+    );
+    expect(() => avec('pas une url')).toThrow('URL_DE_L_API_CLAUDE');
+  });
+
   it('écoute sur le port 3000 par défaut', () => {
     expect(lireLaConfiguration(ENV).port).toBe(3000);
   });

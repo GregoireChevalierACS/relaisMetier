@@ -170,7 +170,11 @@ function lesModeles({ claude, fichierDesReponsesFrequentes }: Configuration): Mo
     console.log('Tri désactivé : ANTHROPIC_API_KEY absente.');
     return null;
   }
-  const client = new Anthropic({ apiKey: claude.cleDApi });
+  const client = new Anthropic({
+    apiKey: claude.cleDApi,
+    ...(claude.urlDeLApi === undefined ? {} : { baseURL: claude.urlDeLApi }),
+  });
+  if (claude.urlDeLApi !== undefined) console.log(`API Claude : ${claude.urlDeLApi}`);
   const envoyer = (parametres: Anthropic.Beta.Messages.MessageCreateParamsNonStreaming) =>
     client.beta.messages.create(parametres);
   return {

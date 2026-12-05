@@ -1,0 +1,10 @@
+{
+  "commande": "node",
+  "arguments": [
+    "../../apps/service/node_modules/tsx/dist/cli.mjs",
+    "--conditions=source",
+    "../../apps/service/src/evaluation/pointe/systeme.ts"
+  ],
+  "delai": 3600000,
+  "simultanees": 1
+}

@@ -189,7 +189,8 @@ Découpée en trois étapes : **3a** relevé et idempotence, **3b** tri et réda
 
 **Terminée quand** : une semaine de pointe simulée (volume de courriels multiplié par 3) est traitée sans retard de plus de 15 minutes, et son coût d'API est mesuré et noté ici.
 
-- [ ] Le service est branché comme système externe dans [batchTester](https://github.com/GregoireChevalierACS/batchTester) : les paramètres sont les volumes et la part des courriels qui demandent une rédaction, les mesures sont la durée et le coût.
+- [x] Le service est branché comme système externe dans [batchTester](https://github.com/GregoireChevalierACS/batchTester) : les paramètres sont les volumes et la part des courriels qui demandent une rédaction, les mesures sont la durée et le coût ([ADR 0012](docs/adr/0012-banc-de-pointe.md)). Le banc rejoue une semaine générée par graine sur la vraie pile, cycle par cycle comme n8n, avec un faux Claude dont la latence est réglable et l'usage estimé.
+  - Première mesure (2026-12-04, graine 42, volume ×3 soit 150 courriels, 60 % à rédiger, parallélisme 2, latences supposées de 1,5 s par tri et 8 s par rédaction) : **retard maximal 5,3 min**, retard moyen 2,7 min, aucun cycle de plus de 5 minutes, 246 appels, **coût estimé 0,20 $ la semaine**. Ce coût vient d'un usage estimé (3,5 caractères par jeton) : il reste à recaler par une passe réelle, payante, avant de cocher la phase.
 - [ ] Balayage du parallélisme maximal, pour choisir la valeur par défaut.
 
 ## Phase 9 — Déploiement de démonstration
