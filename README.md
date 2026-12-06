@@ -118,6 +118,8 @@ pnpm --silent simuler ../testN8N/batchtester/pointe/systeme.json -n 1 -g 42
 BATCHTESTER_SYSTEMES=../testN8N/batchtester pnpm studio
 ```
 
+Pour recaler le banc sur la vraie API, une passe réelle (**facturée**, une seule par lancement) : `API_DU_BANC=reelle pnpm --silent simuler ../testN8N/batchtester/pointe/systeme.json -n 1 -g 42`. Le faux Claude relaie alors vers l'API avec la clé `ANTHROPIC_API_KEY` de `.env`, et rapporte les latences et le coût réels.
+
 Le banc démarre lui-même la pile avec `compose.pointe.yaml` et arrête n8n, dont le relevé automatique se mêlerait aux cycles. Une passe dure quelques minutes de temps réel. Pour revenir à la pile normale : `docker compose up -d --force-recreate service n8n`.
 
 ## Modifier un workflow
