@@ -11,6 +11,7 @@ import {
 } from './systemeDePointe.js';
 
 const MINUTE = 60_000;
+const SANS_DUREE = { tri: [], redaction: [] };
 const VALEURS = {
   volume: 3,
   partARediger: 0.6,
@@ -59,7 +60,7 @@ describe('système de pointe', () => {
     expect(
       resultatDeLaPointe(
         { ...mesures, retards: [3 * MINUTE, RETARD_ADMISSIBLE] },
-        { cout: 1.25, appels: 7 },
+        { cout: 1.25, appels: 7, durees: { tri: [1_000, 2_000], redaction: [9_000] } },
       ),
     ).toEqual({
       retardMaximal: 15,
@@ -69,16 +70,23 @@ describe('système de pointe', () => {
       appels: 7,
       cyclesTropLongs: 1,
       dureeReelle: 1.5,
+      latenceDuTri: 1.5,
+      latenceDeLaRedaction: 9,
     });
     expect(
-      resultatDeLaPointe({ ...mesures, retards: [RETARD_ADMISSIBLE + 1] }, { cout: 0, appels: 0 })[
-        'tenue'
-      ],
+      resultatDeLaPointe(
+        { ...mesures, retards: [RETARD_ADMISSIBLE + 1] },
+        { cout: 0, appels: 0, durees: SANS_DUREE },
+      )['tenue'],
     ).toBe('retard');
-    expect(resultatDeLaPointe({ ...mesures, retards: [] }, { cout: 0, appels: 0 })).toMatchObject({
+    expect(
+      resultatDeLaPointe({ ...mesures, retards: [] }, { cout: 0, appels: 0, durees: SANS_DUREE }),
+    ).toMatchObject({
       retardMaximal: 0,
       retardMoyen: 0,
       tenue: 'tenue',
+      latenceDuTri: 0,
+      latenceDeLaRedaction: 0,
     });
   });
 });

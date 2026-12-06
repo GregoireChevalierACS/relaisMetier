@@ -6,11 +6,14 @@
 // et accueil@ sont vidées, puis la semaine est rejouée cycle par cycle. n8n est arrêté : son
 // relevé automatique se mêlerait aux cycles du banc.
 //
+// API_DU_BANC=reelle : le faux Claude relaie vers la vraie API, avec ANTHROPIC_API_KEY ; la passe
+// est FACTURÉE, et une seule est permise par lancement. Elle recale latences et coût du banc.
+//
 // Variables : PORT_DU_FAUX_CLAUDE (8787), HOTE_DU_FAUX_CLAUDE (127.0.0.1), PORT_DU_SERVICE_EN_POINTE
-// (3300), GREENMAIL_HOTE (127.0.0.1), GREENMAIL_PORT_IMAP (3143).
+// (3300), GREENMAIL_HOTE (127.0.0.1), GREENMAIL_PORT_IMAP (3143), API_DU_BANC.
 
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
@@ -59,14 +62,18 @@ function compose(...argumentsDeCompose: string[]): void {
   if (status !== 0) throw new Error(`docker compose ${argumentsDeCompose.join(' ')} a échoué.`);
 }
 
-/** Le secret partagé du service : variable d'environnement, sinon .env (pnpm env:creer). */
-function secretPartage(): string {
-  // Comme docker compose : .env complète l'environnement, sans écraser ce qui y est déjà.
-  if (process.env['SECRET_PARTAGE'] === undefined) process.loadEnvFile(join(RACINE, '.env'));
-  const secret = process.env['SECRET_PARTAGE'];
-  if (secret === undefined) throw new Error('SECRET_PARTAGE absent de .env (pnpm env:creer).');
-  return secret;
+// Comme docker compose : .env complète l'environnement, sans écraser ce qui y est déjà.
+if (existsSync(join(RACINE, '.env'))) process.loadEnvFile(join(RACINE, '.env'));
+
+/** Une variable obligatoire, de l'environnement ou de .env (pnpm env:creer). */
+function variable(nom: string): string {
+  const valeur = process.env[nom]?.trim() ?? '';
+  if (valeur === '') throw new Error(`${nom} absente de l'environnement et de .env.`);
+  return valeur;
 }
+
+const API_REELLE = process.env['API_DU_BANC'] === 'reelle';
+let passesReelles = 0;
 
 /** Les boîtes rejouées, avec le parallélisme demandé, dans .pointe/ (monté par la surcouche). */
 function ecrireLesBoites(parallelisme: number): void {
@@ -80,7 +87,7 @@ function ecrireLesBoites(parallelisme: number): void {
   writeFileSync(join(RACINE, '.pointe', 'boites.json'), JSON.stringify(rejouees, null, 2));
 }
 
-const secret = secretPartage();
+const secret = variable('SECRET_PARTAGE');
 
 /** Ce que le rejeu lit du compte rendu de POST /boites/:id/trier. */
 const schemaDuTri = z.object({
@@ -107,7 +114,11 @@ const faux = await demarrerUnFauxClaude({
   latences: { tri: 1_500, redaction: 8_000 },
   hote: process.env['HOTE_DU_FAUX_CLAUDE'] ?? '127.0.0.1',
   port: PORT_DU_FAUX_CLAUDE,
+  ...(API_REELLE
+    ? { relais: { url: 'https://api.anthropic.com', cleDApi: variable('ANTHROPIC_API_KEY') } }
+    : {}),
 });
+if (API_REELLE) tracer('API RÉELLE : la passe sera facturée ; latences du banc ignorées.');
 const boites = ouvrirLesBoitesDeTest({
   hote: process.env['GREENMAIL_HOTE'] ?? '127.0.0.1',
   port: Number(process.env['GREENMAIL_PORT_IMAP'] ?? '3143'),
@@ -115,6 +126,10 @@ const boites = ouvrirLesBoitesDeTest({
 
 async function simuler(brutes: unknown, graine: number): Promise<unknown> {
   const valeurs = lireLesValeurs(brutes);
+  if (API_REELLE && passesReelles >= 1) {
+    throw new Error('API réelle : une seule passe par lancement, elle est facturée.');
+  }
+  if (API_REELLE) passesReelles += 1;
   if (parallelismeEnPlace !== valeurs.parallelisme) {
     tracer(`pile en mode pointe, parallélisme ${String(valeurs.parallelisme)}`);
     compose('stop', 'n8n');
@@ -163,8 +178,14 @@ async function simuler(brutes: unknown, graine: number): Promise<unknown> {
     },
     maintenant: () => performance.now(),
   });
-  const { appels, usageParModele } = faux.releve();
-  const resultat = resultatDeLaPointe(mesures, { cout: coutDeLUsage(usageParModele), appels });
+  const { appels, usageParModele, durees } = faux.releve();
+  // L'usage d'abord, sur stderr : il reste lisible même si un modèle n'a pas de prix connu.
+  tracer(`usage : ${JSON.stringify(Object.fromEntries(usageParModele))}`);
+  const resultat = resultatDeLaPointe(mesures, {
+    cout: coutDeLUsage(usageParModele),
+    appels,
+    durees,
+  });
   tracer(`graine ${String(graine)} : ${JSON.stringify(resultat)}`);
   return resultat;
 }

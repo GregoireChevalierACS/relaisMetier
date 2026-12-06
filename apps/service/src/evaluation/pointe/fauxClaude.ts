@@ -10,6 +10,9 @@ import { additionner, USAGE_NUL, type Usage } from '../cout.js';
 // pour mesurer la tenue du service en charge. Le tri suit la référence du dossier que porte chaque
 // courriel de la semaine de pointe ; la latence est réglée par passe ; l'usage est estimé à partir
 // de la longueur des textes, pour chiffrer le coût qu'aurait eu la même semaine.
+//
+// En relais, il transmet au contraire chaque requête à la vraie API et en relève la latence et
+// l'usage réels : c'est la passe payante qui recale les estimations du banc.
 
 /** Caractères par jeton, en français : une estimation, recalée par une passe réelle. */
 export const CARACTERES_PAR_JETON = 3.5;
@@ -37,6 +40,17 @@ export interface LatencesDuFauxClaude {
 export interface ReleveDuFauxClaude {
   readonly appels: number;
   readonly usageParModele: ReadonlyMap<string, Usage>;
+  /** Durée de chaque réponse, en millisecondes, par nature de demande. */
+  readonly durees: { readonly tri: readonly number[]; readonly redaction: readonly number[] };
+}
+
+/** Route de l'API Messages appelée par le service (client bêta du SDK). */
+export const ROUTE_DE_L_API = '/v1/messages?beta=true';
+
+/** La vraie API, à qui le relais transmet les requêtes. */
+export interface Relais {
+  readonly url: string;
+  readonly cleDApi: string;
 }
 
 export interface FauxClaude {
@@ -56,6 +70,41 @@ export interface OptionsDuFauxClaude {
   readonly port?: number;
   readonly attendre?: (millisecondes: number) => Promise<void>;
   readonly maintenant?: () => number;
+  /** Relaie vers la vraie API au lieu de répondre : facturé. */
+  readonly relais?: Relais;
+}
+
+/** L'usage tel que l'API le rapporte ; les champs du cache peuvent manquer ou valoir null. */
+const schemaDeLaReponse = z.object({
+  model: z.string(),
+  usage: z.object({
+    input_tokens: z.number(),
+    output_tokens: z.number(),
+    cache_read_input_tokens: z.number().nullish(),
+    cache_creation_input_tokens: z.number().nullish(),
+  }),
+});
+
+const lireLeJson = (texte: string): unknown => {
+  try {
+    const valeur: unknown = JSON.parse(texte);
+    return valeur;
+  } catch {
+    return undefined;
+  }
+};
+
+/** Les en-têtes de la requête du service, avec la vraie clé au lieu de la clé factice. */
+function enTetesDuRelais(requete: IncomingMessage, cleDApi: string): Record<string, string> {
+  const enTetes: Record<string, string> = {
+    'content-type': 'application/json',
+    'x-api-key': cleDApi,
+  };
+  for (const nom of ['anthropic-version', 'anthropic-beta']) {
+    const valeur = requete.headers[nom];
+    if (typeof valeur === 'string') enTetes[nom] = valeur;
+  }
+  return enTetes;
 }
 
 const schemaDeLaRequete = z.looseObject({
@@ -96,10 +145,12 @@ export async function demarrerUnFauxClaude({
   port = 0,
   attendre = attendreVraiment,
   maintenant = Date.now,
+  relais,
 }: OptionsDuFauxClaude): Promise<FauxClaude> {
   let latences = latencesInitiales;
   let appels = 0;
   let usageParModele = new Map<string, Usage>();
+  let durees: { tri: number[]; redaction: number[] } = { tri: [], redaction: [] };
   /** Préfixe en cache (modèle et consigne) → instant de son expiration. */
   let cache = new Map<string, number>();
 
@@ -149,6 +200,38 @@ export async function demarrerUnFauxClaude({
       repondre(reponse, 400, erreur('ni un tri ni une rédaction'));
       return;
     }
+    const debut = maintenant();
+    const noter = (modele: string, consomme: Usage) => {
+      appels += 1;
+      usageParModele.set(modele, additionner(usageParModele.get(modele) ?? USAGE_NUL, consomme));
+      durees[nature].push(maintenant() - debut);
+    };
+
+    if (relais !== undefined) {
+      // Route fixe, celle des appels du service (API Messages en bêta) : rien de la requête reçue
+      // ne choisit où part la vraie clé.
+      const amont = await fetch(new URL(ROUTE_DE_L_API, relais.url), {
+        method: 'POST',
+        headers: enTetesDuRelais(requete, relais.cleDApi),
+        body: brut,
+      });
+      const corps = await amont.text();
+      // Une erreur de l'API (surcharge, quota…) est rendue telle quelle au service, sans compter.
+      const lueEnAmont = schemaDeLaReponse.safeParse(amont.ok ? lireLeJson(corps) : null);
+      if (lueEnAmont.success) {
+        const { model, usage: rapporte } = lueEnAmont.data;
+        noter(model, {
+          input_tokens: rapporte.input_tokens,
+          output_tokens: rapporte.output_tokens,
+          cache_read_input_tokens: rapporte.cache_read_input_tokens ?? 0,
+          cache_creation_input_tokens: rapporte.cache_creation_input_tokens ?? 0,
+        });
+      }
+      reponse.writeHead(amont.status, { 'content-type': 'application/json' });
+      reponse.end(corps);
+      return;
+    }
+
     const texte =
       nature === 'tri'
         ? JSON.stringify({
@@ -158,11 +241,7 @@ export async function demarrerUnFauxClaude({
         : JSON.stringify({ texte: TEXTE_DU_BROUILLON });
     await attendre(nature === 'tri' ? latences.tri : latences.redaction);
     const consomme = usage(lue.data, brut, texte);
-    appels += 1;
-    usageParModele.set(
-      lue.data.model,
-      additionner(usageParModele.get(lue.data.model) ?? USAGE_NUL, consomme),
-    );
+    noter(lue.data.model, consomme);
     repondre(reponse, 200, {
       id: `msg_pointe_${String(appels)}`,
       type: 'message',
@@ -185,10 +264,15 @@ export async function demarrerUnFauxClaude({
     regler: (nouvelles) => {
       latences = nouvelles;
     },
-    releve: () => ({ appels, usageParModele: new Map(usageParModele) }),
+    releve: () => ({
+      appels,
+      usageParModele: new Map(usageParModele),
+      durees: { tri: [...durees.tri], redaction: [...durees.redaction] },
+    }),
     remettreAZero: () => {
       appels = 0;
       usageParModele = new Map();
+      durees = { tri: [], redaction: [] };
       cache = new Map();
     },
     fermer: () =>
