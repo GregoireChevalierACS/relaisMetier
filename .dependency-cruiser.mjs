@@ -66,11 +66,16 @@ export default {
     {
       name: 'imap-confine',
       comment:
-        "Seul l'adapter imap ouvre une connexion aux boîtes. Exceptions : la commande qui charge le jeu synthétique dans GreenMail, et les boîtes de test du banc de pointe, outils de test jamais livrés.",
+        'Seuls les adapters imap (celui du service et celui de mailHelper) ouvrent une connexion aux boîtes. Exceptions, jamais livrées : les tests de bout en bout, qui inspectent GreenMail, la commande qui y charge le jeu synthétique, et les boîtes de test du banc de pointe.',
       severity: 'error',
       from: {
-        pathNot:
-          '^apps/service/src/(imap/|main\\.ts$)|^packages/jeu-synthetique/src/cli/charger\\.ts$|^apps/service/src/evaluation/pointe/greenmail(\\.test)?\\.ts$',
+        pathNot: [
+          '^apps/service/src/(imap/|main\\.ts$)',
+          '^vendor/mailHelper/packages/imap/src/',
+          '\\.test\\.ts$',
+          '^packages/jeu-synthetique/src/cli/charger\\.ts$',
+          '^apps/service/src/evaluation/pointe/greenmail\\.ts$',
+        ],
       },
       to: { path: 'node_modules/imapflow/', dependencyTypesNot: ['type-only'] },
     },
@@ -139,7 +144,15 @@ export default {
   ],
   options: {
     doNotFollow: { path: 'node_modules' },
-    exclude: { path: '(^|/)(dist|coverage|reports|\\.stryker-tmp)/' },
+    // Les builds et rapports du dépôt, jamais ceux des dépendances : un paquet dont le point d'entrée
+    // est dans dist/ (imapflow…) doit rester visible des règles de confinement.
+    exclude: {
+      path: [
+        '^(dist|coverage|reports|\\.stryker-tmp)/',
+        '^(packages|apps)/[^/]+/(dist|coverage|reports|\\.stryker-tmp)/',
+        '^vendor/[^/]+/packages/[^/]+/(dist|coverage|reports|\\.stryker-tmp)/',
+      ],
+    },
     tsPreCompilationDeps: true,
     tsConfig: { fileName: 'tsconfig.base.json' },
     enhancedResolveOptions: {

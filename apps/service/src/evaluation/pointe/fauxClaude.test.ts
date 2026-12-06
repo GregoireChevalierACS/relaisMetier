@@ -1,3 +1,6 @@
+import { createServer, type IncomingHttpHeaders } from 'node:http';
+import { text } from 'node:stream/consumers';
+
 import { unCourriel } from '@mailhelper/application/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -82,14 +85,19 @@ describe('faux Claude du banc de pointe', () => {
     const { faux, envoyer } = await unFauxClaude();
     await creerLeTrieurClaude(envoyer, { modele: 'tri' }).trier(avecReference('R-0001'));
     await creerLeTrieurClaude(envoyer, { modele: 'tri' }).trier(avecReference('R-0002'));
-    const { appels, usageParModele } = faux.releve();
+    const { appels, usageParModele, durees } = faux.releve();
     expect(appels).toBe(2);
+    expect(durees).toEqual({ tri: [0, 0], redaction: [] });
     const usage = usageParModele.get('tri');
     expect(usage?.input_tokens).toBeGreaterThan(100);
     expect(usage?.output_tokens).toBeGreaterThan(10);
     expect(usage?.cache_creation_input_tokens).toBe(0);
     faux.remettreAZero();
-    expect(faux.releve()).toEqual({ appels: 0, usageParModele: new Map() });
+    expect(faux.releve()).toEqual({
+      appels: 0,
+      usageParModele: new Map(),
+      durees: { tri: [], redaction: [] },
+    });
   });
 
   it('met en cache une longue consigne de rédaction, pendant 5 minutes après chaque lecture', async () => {
@@ -174,5 +182,142 @@ describe('faux Claude du banc de pointe', () => {
     expect(jetons('')).toBe(0);
     expect(jetons('abcdefg')).toBe(2);
     expect(jetons('abcdefgh')).toBe(3);
+  });
+});
+
+describe('faux Claude en relais vers la vraie API', () => {
+  interface RecueEnAmont {
+    readonly url: string;
+    readonly enTetes: IncomingHttpHeaders;
+    readonly corps: string;
+  }
+
+  /** Une « vraie API » locale : elle note chaque requête et répond ce qu'on lui dit. */
+  async function uneApi(
+    reponse: { statut: number; corps: string },
+    horloge: { maintenant: number },
+  ) {
+    const recues: RecueEnAmont[] = [];
+    const serveur = createServer((requete, sortie) => {
+      void text(requete).then((corps) => {
+        recues.push({ url: String(requete.url), enTetes: requete.headers, corps });
+        // La réponse de l'API prend 900 ms.
+        horloge.maintenant += 900;
+        sortie.writeHead(reponse.statut, { 'content-type': 'application/json' });
+        sortie.end(reponse.corps);
+      });
+    });
+    await new Promise<void>((resolve) => serveur.listen(0, '127.0.0.1', resolve));
+    const { port } = z.object({ port: z.number() }).parse(serveur.address());
+    const fermer = () =>
+      new Promise<void>((resolve) => {
+        serveur.closeAllConnections();
+        serveur.close(() => {
+          resolve();
+        });
+      });
+    return { url: `http://127.0.0.1:${String(port)}`, recues, fermer };
+  }
+
+  async function unRelais(reponse: { statut: number; corps: string }) {
+    const horloge = { maintenant: 0 };
+    const api = await uneApi(reponse, horloge);
+    const attentes: number[] = [];
+    const faux = await demarrerUnFauxClaude({
+      latences: LATENCES,
+      attendre: (millisecondes) => {
+        attentes.push(millisecondes);
+        return Promise.resolve();
+      },
+      maintenant: () => horloge.maintenant,
+      relais: { url: api.url, cleDApi: 'sk-ant-vraie' },
+    });
+    ouverts.push({
+      ...faux,
+      fermer: () => Promise.all([faux.fermer(), api.fermer()]).then(() => undefined),
+    });
+    const poster = (corps: string, enTetes: Record<string, string> = {}) =>
+      fetch(`http://127.0.0.1:${String(faux.port)}/v1/messages?beta=true`, {
+        method: 'POST',
+        headers: { 'x-api-key': 'cle-factice', ...enTetes },
+        body: corps,
+      });
+    return { faux, api, poster, attentes };
+  }
+
+  const TRI = JSON.stringify({ model: 'claude-haiku-5-5', output_format: { reponseAttendue: {} } });
+  const REPONSE_DE_L_API = JSON.stringify({
+    id: 'msg_1',
+    model: 'claude-haiku-5-5',
+    content: [{ type: 'text', text: '{"reponseAttendue":false,"motif":"Remerciements."}' }],
+    stop_reason: 'end_turn',
+    // Champs du cache à null ou absents : comptés zéro.
+    usage: { input_tokens: 812, output_tokens: 37, cache_read_input_tokens: null },
+  });
+
+  it("transmet la requête avec la vraie clé, rend la réponse de l'API, et relève usage et latence", async () => {
+    const { faux, api, poster, attentes } = await unRelais({
+      statut: 200,
+      corps: REPONSE_DE_L_API,
+    });
+    const reponse = await poster(TRI, {
+      'anthropic-version': '2023-06-01',
+      'anthropic-beta': 'structured-outputs-2025-11-13',
+    });
+    expect(reponse.status).toBe(200);
+    expect(await reponse.text()).toBe(REPONSE_DE_L_API);
+    expect(api.recues).toHaveLength(1);
+    const [recue] = api.recues;
+    expect(recue?.url).toBe('/v1/messages?beta=true');
+    expect(recue?.corps).toBe(TRI);
+    expect(recue?.enTetes).toMatchObject({
+      'x-api-key': 'sk-ant-vraie',
+      'anthropic-version': '2023-06-01',
+      'anthropic-beta': 'structured-outputs-2025-11-13',
+    });
+    expect(faux.releve()).toEqual({
+      appels: 1,
+      usageParModele: new Map([
+        [
+          'claude-haiku-5-5',
+          {
+            input_tokens: 812,
+            output_tokens: 37,
+            cache_read_input_tokens: 0,
+            cache_creation_input_tokens: 0,
+          },
+        ],
+      ]),
+      durees: { tri: [900], redaction: [] },
+    });
+    // Le relais n'ajoute aucune latence simulée.
+    expect(attentes).toEqual([]);
+  });
+
+  it("ne transmet que les en-têtes de l'API présents", async () => {
+    const { api, poster } = await unRelais({ statut: 200, corps: REPONSE_DE_L_API });
+    await poster(TRI);
+    const [recue] = api.recues;
+    expect(recue?.enTetes['x-api-key']).toBe('sk-ant-vraie');
+    expect(recue?.enTetes).not.toHaveProperty('anthropic-version');
+    expect(recue?.enTetes).not.toHaveProperty('anthropic-beta');
+  });
+
+  it.each([
+    ['une erreur de l’API', 529, '{"type":"error","error":{"type":"overloaded_error"}}'],
+    ['une réponse illisible', 200, 'pas du json'],
+    ['une réponse sans usage', 200, '{"model":"m"}'],
+  ])('rend %s telle quelle, sans la compter', async (_, statut, corps) => {
+    const { faux, poster } = await unRelais({ statut, corps });
+    const reponse = await poster(TRI);
+    expect(reponse.status).toBe(statut);
+    expect(await reponse.text()).toBe(corps);
+    expect(faux.releve().appels).toBe(0);
+  });
+
+  it("refuse sur place ce qui n'est ni un tri ni une rédaction, sans rien transmettre", async () => {
+    const { api, poster } = await unRelais({ statut: 200, corps: REPONSE_DE_L_API });
+    expect((await poster('{"model":"m","output_format":{"nature":{}}}')).status).toBe(400);
+    expect(api.recues).toEqual([]);
   });
 });

@@ -11,7 +11,7 @@ export const RETARD_ADMISSIBLE = 15 * 60_000;
 
 export const DEFINITION_DE_LA_POINTE = {
   nom: 'Tenue en pointe (relaisMetier)',
-  version: '1.0.0',
+  version: '1.1.0',
   parametres: [
     {
       kind: 'nombre',
@@ -71,6 +71,13 @@ export const DEFINITION_DE_LA_POINTE = {
     { kind: 'nombre', nom: 'appels', libelle: 'Appels au modèle' },
     { kind: 'nombre', nom: 'cyclesTropLongs', libelle: 'Cycles de plus de 5 minutes' },
     { kind: 'nombre', nom: 'dureeReelle', libelle: 'Durée réelle des cycles', unite: 'min' },
+    { kind: 'nombre', nom: 'latenceDuTri', libelle: "Latence moyenne d'un tri", unite: 's' },
+    {
+      kind: 'nombre',
+      nom: 'latenceDeLaRedaction',
+      libelle: "Latence moyenne d'une rédaction",
+      unite: 's',
+    },
   ],
 } as const;
 
@@ -101,9 +108,20 @@ export function coutDeLUsage(usageParModele: ReadonlyMap<string, Usage>): number
 
 const enMinutes = (millisecondes: number): number => millisecondes / 60_000;
 
+/** Moyenne en secondes, 0 sans valeur. */
+const moyenneEnSecondes = (durees: readonly number[]): number =>
+  durees.length === 0 ? 0 : durees.reduce((somme, d) => somme + d, 0) / durees.length / 1_000;
+
+export interface ReleveDeLaPasse {
+  readonly cout: number;
+  readonly appels: number;
+  /** Durées des réponses du modèle, en millisecondes. */
+  readonly durees: { readonly tri: readonly number[]; readonly redaction: readonly number[] };
+}
+
 export function resultatDeLaPointe(
   { retards, cyclesTropLongs, dureeDesCycles }: MesuresDuRejeu,
-  { cout, appels }: { readonly cout: number; readonly appels: number },
+  { cout, appels, durees }: ReleveDeLaPasse,
 ): Record<string, number | string> {
   const retardMaximal = Math.max(0, ...retards);
   const total = retards.reduce((somme, retard) => somme + retard, 0);
@@ -115,6 +133,8 @@ export function resultatDeLaPointe(
     appels,
     cyclesTropLongs,
     dureeReelle: enMinutes(dureeDesCycles),
+    latenceDuTri: moyenneEnSecondes(durees.tri),
+    latenceDeLaRedaction: moyenneEnSecondes(durees.redaction),
   };
 }
 
