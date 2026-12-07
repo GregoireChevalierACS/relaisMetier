@@ -198,7 +198,7 @@ Découpée en trois étapes : **3a** relevé et idempotence, **3b** tri et réda
 **Terminée quand** : une installation neuve sur un VPS se fait en suivant le README seul, en moins d'une heure. Une sauvegarde est **restaurée** avec succès sur une autre machine.
 
 - [x] Caddy en frontal (HTTPS) pour l'interface n8n seulement. Le service n'est jamais exposé. Surcouche `compose.demonstration.yaml`, vérifiée en CI par `pnpm demonstration:verifier` (ADR 0013).
-- [ ] Sauvegarde quotidienne de PostgreSQL et des workflows, plus un essai de restauration documenté.
+- [x] Sauvegarde quotidienne de PostgreSQL et des workflows, plus un essai de restauration documenté. `pnpm sauvegarder` par le cron du serveur, `pnpm restaurer`, essai rejoué en CI par `pnpm sauvegarde:verifier` (ADR 0014).
 - [ ] Mise à jour de n8n et du service, avec retour arrière.
 
 ## Hors périmètre
