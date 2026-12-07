@@ -43,6 +43,8 @@ pnpm smoke              # démarre la pile, importe les workflows, exécute « V
 
 Le service n'est joignable que par n8n, et chaque route exige l'en-tête `x-secret-partage` ([ADR 0001](docs/adr/0001-n8n-orchestre-le-service-decide.md)).
 
+Sur le serveur de démonstration, un conteneur `caddy` s'ajoute devant n8n, qui n'est plus publié (voir [Serveur de démonstration](#serveur-de-démonstration)).
+
 ## Configuration
 
 Toutes les variables sont décrites dans [.env.example](.env.example). `pnpm env:creer` ne remplace jamais un `.env` existant : il le complète seulement avec les variables apparues depuis dans le modèle.
@@ -122,6 +124,32 @@ Pour recaler le banc sur la vraie API, une passe réelle (**facturée**, une seu
 
 Le banc démarre lui-même la pile avec `compose.pointe.yaml` et arrête n8n, dont le relevé automatique se mêlerait aux cycles. Une passe dure quelques minutes de temps réel. Pour revenir à la pile normale : `docker compose up -d --force-recreate service n8n`.
 
+## Serveur de démonstration
+
+Sur un VPS, la surcouche `compose.demonstration.yaml` place Caddy devant l'interface de n8n. Caddy sert l'interface en HTTPS, avec un certificat Let's Encrypt qu'il obtient et renouvelle seul. n8n n'est plus joignable en direct, et le service ne l'est toujours pas ([ADR 0013](docs/adr/0013-frontal-https-de-demonstration.md)).
+
+Avant le premier démarrage :
+
+1. Faire pointer le nom de domaine (enregistrement A ou AAAA) vers le serveur.
+2. Ouvrir les ports 80 et 443 (TCP, plus 443 en UDP pour HTTP/3).
+3. Décommenter dans `.env` les deux lignes du serveur de démonstration, et y mettre le domaine :
+
+   ```sh
+   DOMAINE_N8N=n8n.exemple.fr
+   COMPOSE_FILE=compose.yaml:compose.demonstration.yaml
+   ```
+
+   Compose lit `COMPOSE_FILE` lui-même : chaque commande du serveur, celles des scripts `pnpm` comprises, prend alors la surcouche.
+
+```sh
+docker compose up -d --build --wait
+pnpm n8n:importer
+```
+
+L'interface est alors sur `https://<DOMAINE_N8N>`.
+
+Pour vérifier la surcouche en local, sans domaine : `pnpm demonstration:verifier`. Caddy y signe lui-même le certificat de `localhost`, sur les ports 8080 et 8443. Le script remet ensuite la pile de développement.
+
 ## Modifier un workflow
 
 Les workflows sont du code : `n8n/workflows/*.json` fait foi.
@@ -134,18 +162,19 @@ Les workflows sont du code : `n8n/workflows/*.json` fait foi.
 
 ## Commandes de vérification
 
-| Commande                 | Vérifie                                                                                                                                                        |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm lint`              | ESLint typé strict, zéro avertissement                                                                                                                         |
-| `pnpm lint:architecture` | Règles de dépendance (dependency-cruiser)                                                                                                                      |
-| `pnpm format:check`      | Formatage Prettier                                                                                                                                             |
-| `pnpm typecheck`         | Types de tous les paquets                                                                                                                                      |
-| `pnpm test:coverage`     | Tests, avec 100 % de couverture exigés                                                                                                                         |
-| `pnpm test:mutation`     | Test de mutation du domaine (seuil 80 %)                                                                                                                       |
-| `pnpm build`             | Bundle du service                                                                                                                                              |
-| `pnpm smoke`             | Pile Docker, workflows importés et publiés, `GET /sante`, boîtes joignables, relevé idempotent                                                                 |
-| `pnpm generer:jeu`       | Jeu synthétique reproductible (`--graine`, `--sortie`)                                                                                                         |
-| `pnpm securite`          | Analyse CodeQL `security-and-quality`, la même qu'en CI (2 min, à lancer avant de pousser ; installation : [ADR 0006](docs/adr/0006-analyse-codeql-locale.md)) |
+| Commande                      | Vérifie                                                                                                                                                        |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm lint`                   | ESLint typé strict, zéro avertissement                                                                                                                         |
+| `pnpm lint:architecture`      | Règles de dépendance (dependency-cruiser)                                                                                                                      |
+| `pnpm format:check`           | Formatage Prettier                                                                                                                                             |
+| `pnpm typecheck`              | Types de tous les paquets                                                                                                                                      |
+| `pnpm test:coverage`          | Tests, avec 100 % de couverture exigés                                                                                                                         |
+| `pnpm test:mutation`          | Test de mutation du domaine (seuil 80 %)                                                                                                                       |
+| `pnpm build`                  | Bundle du service                                                                                                                                              |
+| `pnpm smoke`                  | Pile Docker, workflows importés et publiés, `GET /sante`, boîtes joignables, relevé idempotent                                                                 |
+| `pnpm demonstration:verifier` | Surcouche de démonstration : HTTPS par Caddy, en-têtes, redirection, n8n et service non exposés                                                                |
+| `pnpm generer:jeu`            | Jeu synthétique reproductible (`--graine`, `--sortie`)                                                                                                         |
+| `pnpm securite`               | Analyse CodeQL `security-and-quality`, la même qu'en CI (2 min, à lancer avant de pousser ; installation : [ADR 0006](docs/adr/0006-analyse-codeql-locale.md)) |
 
 La CI les rejoue toutes, plus `pnpm audit` et le format des commits.
 
