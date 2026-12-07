@@ -1,0 +1,18 @@
+# Frontal HTTPS du serveur de démonstration (ADR 0013) : l'interface de n8n seulement. Le service
+# n'a aucune route ici : il reste sur le réseau interne, joignable par n8n seul.
+# Certificat Let's Encrypt obtenu et renouvelé par Caddy, sans adresse de contact (facultative,
+# et Let's Encrypt n'envoie plus d'avis d'expiration). Avec DOMAINE_N8N=localhost, Caddy signe
+# lui-même le certificat (autorité interne), sans rien demander à personne.
+{$DOMAINE_N8N} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	reverse_proxy n8n:5678
+}
