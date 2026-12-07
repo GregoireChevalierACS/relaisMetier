@@ -152,7 +152,7 @@ Pour vérifier la surcouche en local, sans domaine : `pnpm demonstration:verifie
 
 ### Sauvegarde quotidienne
 
-`pnpm sauvegarder` écrit une sauvegarde datée dans `sauvegardes/` (ignoré de git) et n'y garde que les 14 plus récentes (`--garder`). Une sauvegarde contient les deux bases (`n8n.dump`, `relais.dump`), les workflows en JSON (`workflows.json`) et un manifeste : images, empreinte de chaque fichier, nombre de lignes de chaque table. n8n et le service sont arrêtés pendant les vidages, une vingtaine de secondes, pour que les deux bases soient cohérentes entre elles ([ADR 0014](docs/adr/0014-sauvegarde-et-restauration.md)).
+`pnpm sauvegarder` écrit une sauvegarde datée dans `sauvegardes/` (ignoré de git) et n'y garde que les 14 plus récentes (`--garder`). Une sauvegarde contient les deux bases (`n8n.dump`, `relais.dump`), les workflows en JSON (`workflows.json`) et un manifeste : commit du dépôt, images, empreinte de chaque fichier, nombre de lignes de chaque table. n8n et le service sont arrêtés pendant les vidages, une vingtaine de secondes, pour que les deux bases soient cohérentes entre elles ([ADR 0014](docs/adr/0014-sauvegarde-et-restauration.md)).
 
 Pour la lancer chaque nuit, ajouter au cron de l'utilisateur qui gère la pile (`crontab -e`), avec les chemins du serveur (`command -v pnpm`, `pwd`) :
 
@@ -182,6 +182,38 @@ Deux précautions, que le script ne prend pas pour vous :
 
 `pnpm sauvegarde:verifier` rejoue cet essai à chaque CI : il sauvegarde la pile en marche et restaure la sauvegarde sur une pile neuve, à côté. Il vérifie que n8n y relit les mêmes workflows et déchiffre tous ses identifiants.
 
+### Mettre à jour, et revenir en arrière
+
+Une version de la pile, c'est un commit du dépôt : il fixe l'image de n8n, le code du service et les workflows. Pour passer le serveur à la dernière version de `main` :
+
+```sh
+pnpm mettre-a-jour            # ou --vers <commit, branche ou étiquette>
+```
+
+Le script refuse de partir si des fichiers suivis ont été modifiés sur le serveur. Sinon :
+
+1. Il fait une sauvegarde, qui note le commit en place.
+2. Il place la copie de travail sur la version visée, sous-modules compris (en « HEAD détachée »).
+3. Il reconstruit la pile et attend que chaque conteneur soit en bonne santé.
+4. Il réimporte les workflows.
+
+Au premier échec, il revient seul au commit d'avant **et** aux bases d'avant. n8n et le service font migrer leurs bases dans un seul sens : l'ancien code ne relirait pas une base déjà migrée ([ADR 0015](docs/adr/0015-mise-a-jour-et-retour-arriere.md)).
+
+Si un défaut n'apparaît qu'après une mise à jour réussie, `pnpm revenir` remet le commit et les bases d'une sauvegarde. Le script donne la commande exacte à la fin de chaque mise à jour :
+
+```sh
+pnpm revenir sauvegardes/2026-12-07T02-00-00Z --remplacer
+```
+
+Tout ce qui a été écrit depuis cette sauvegarde est perdu : relevés, brouillons, exécutions de n8n.
+
+Une montée de version **majeure** de PostgreSQL ne passe pas par `pnpm mettre-a-jour`, car la nouvelle version ne relit pas l'ancien volume. Elle se fait comme une restauration sur une autre machine : sauvegarder, changer l'image, repartir d'un volume vide, restaurer.
+
+`pnpm mise-a-jour:verifier` rejoue deux cas à chaque CI :
+
+- une mise à jour sans changement, qui doit réussir ;
+- une mise à jour où le service reste malade, qui doit revenir seule en arrière.
+
 ## Modifier un workflow
 
 Les workflows sont du code : `n8n/workflows/*.json` fait foi.
@@ -205,6 +237,7 @@ Les workflows sont du code : `n8n/workflows/*.json` fait foi.
 | `pnpm build`                  | Bundle du service                                                                                                                                              |
 | `pnpm smoke`                  | Pile Docker, workflows importés et publiés, `GET /sante`, boîtes joignables, relevé idempotent                                                                 |
 | `pnpm demonstration:verifier` | Surcouche de démonstration : HTTPS par Caddy, en-têtes, redirection, n8n et service non exposés                                                                |
+| `pnpm mise-a-jour:verifier`   | Mise à jour réussie, puis mise à jour cassée qui revient seule au commit et aux bases d'avant                                                                  |
 | `pnpm sauvegarde:verifier`    | Sauvegarde de la pile restaurée sur une pile neuve : mêmes tables, mêmes workflows, identifiants déchiffrés                                                    |
 | `pnpm generer:jeu`            | Jeu synthétique reproductible (`--graine`, `--sortie`)                                                                                                         |
 | `pnpm securite`               | Analyse CodeQL `security-and-quality`, la même qu'en CI (2 min, à lancer avant de pousser ; installation : [ADR 0006](docs/adr/0006-analyse-codeql-locale.md)) |

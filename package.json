@@ -30,7 +30,10 @@
     "demonstration:verifier": "node scripts/verifier-demonstration.mjs",
     "sauvegarder": "node scripts/sauvegarder.mjs",
     "restaurer": "node scripts/restaurer.mjs",
-    "sauvegarde:verifier": "node scripts/verifier-sauvegarde.mjs"
+    "sauvegarde:verifier": "node scripts/verifier-sauvegarde.mjs",
+    "mettre-a-jour": "node scripts/mettre-a-jour.mjs",
+    "revenir": "node scripts/revenir.mjs",
+    "mise-a-jour:verifier": "node scripts/verifier-mise-a-jour.mjs"
   },
   "devDependencies": {
     "@commitlint/cli": "21.2.4",

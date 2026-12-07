@@ -108,7 +108,7 @@ jobs:
   pile:
     name: Workflows n8n, smoke test et jeu synthétique
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
@@ -144,6 +144,11 @@ jobs:
       # workflows, identifiants déchiffrés (ADR 0014).
       - name: Essai de restauration
         run: pnpm sauvegarde:verifier
+
+      # Une mise à jour sans changement doit réussir ; une où le service reste malade doit revenir
+      # seule au commit et aux bases d'avant (ADR 0015).
+      - name: Essai de mise à jour et de retour arrière
+        run: pnpm mise-a-jour:verifier
 
       # Surcouche du serveur de démonstration (ADR 0013) : n8n seulement par Caddy, en HTTPS.
       - name: Frontal HTTPS de démonstration

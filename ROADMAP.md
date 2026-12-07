@@ -199,7 +199,7 @@ Découpée en trois étapes : **3a** relevé et idempotence, **3b** tri et réda
 
 - [x] Caddy en frontal (HTTPS) pour l'interface n8n seulement. Le service n'est jamais exposé. Surcouche `compose.demonstration.yaml`, vérifiée en CI par `pnpm demonstration:verifier` (ADR 0013).
 - [x] Sauvegarde quotidienne de PostgreSQL et des workflows, plus un essai de restauration documenté. `pnpm sauvegarder` par le cron du serveur, `pnpm restaurer`, essai rejoué en CI par `pnpm sauvegarde:verifier` (ADR 0014).
-- [ ] Mise à jour de n8n et du service, avec retour arrière.
+- [x] Mise à jour de n8n et du service, avec retour arrière. `pnpm mettre-a-jour` revient seul au commit et aux bases d'avant au premier échec, `pnpm revenir` le fait à la main ; essai rejoué en CI par `pnpm mise-a-jour:verifier` (ADR 0015).
 
 ## Hors périmètre
 
