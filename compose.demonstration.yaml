@@ -1,0 +1,38 @@
+# Surcouche du serveur de démonstration (ADR 0013). Sur le serveur, .env déclare
+# COMPOSE_FILE=compose.yaml:compose.demonstration.yaml : chaque commande Compose la prend.
+# Caddy sert l'interface de n8n en HTTPS sur DOMAINE_N8N, avec un certificat Let's Encrypt
+# obtenu et renouvelé seul. n8n ne publie plus son port : on n'y entre que par Caddy. Le service
+# reste sans port publié, comme partout.
+services:
+  caddy:
+    image: caddy:2.11.9-alpine
+    environment:
+      DOMAINE_N8N: ${DOMAINE_N8N:?à définir dans .env pour la démonstration (voir .env.example)}
+    ports:
+      - '${PORT_HTTP:-80}:80'
+      - '${PORT_HTTPS:-443}:443'
+      - '${PORT_HTTPS:-443}:443/udp'
+    volumes:
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificats et clés : à garder, sinon Let's Encrypt est sollicité à chaque recréation.
+      - caddy-donnees:/data
+      - caddy-config:/config
+    depends_on:
+      n8n:
+        condition: service_healthy
+    restart: unless-stopped
+
+  n8n:
+    # Plus d'accès direct : l'interface ne passe que par Caddy, en HTTPS.
+    ports: !reset []
+    environment:
+      N8N_SECURE_COOKIE: 'true'
+      N8N_HOST: ${DOMAINE_N8N:?à définir dans .env pour la démonstration (voir .env.example)}
+      N8N_PROTOCOL: https
+      WEBHOOK_URL: https://${DOMAINE_N8N}/
+      # Un seul mandataire devant n8n : Caddy. n8n lit alors l'adresse du client dans X-Forwarded-For.
+      N8N_PROXY_HOPS: '1'
+
+volumes:
+  caddy-donnees:
+  caddy-config:
