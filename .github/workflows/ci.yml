@@ -140,6 +140,11 @@ jobs:
       - name: Import des workflows et smoke test
         run: pnpm smoke
 
+      # Sauvegarde de la pile en marche, restaurée sur une pile neuve : mêmes tables, mêmes
+      # workflows, identifiants déchiffrés (ADR 0014).
+      - name: Essai de restauration
+        run: pnpm sauvegarde:verifier
+
       # Surcouche du serveur de démonstration (ADR 0013) : n8n seulement par Caddy, en HTTPS.
       - name: Frontal HTTPS de démonstration
         run: pnpm demonstration:verifier --arreter

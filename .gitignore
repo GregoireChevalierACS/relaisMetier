@@ -33,5 +33,8 @@ Thumbs.db
 # Jeu synthétique généré (pnpm generer:jeu) : reproductible par sa graine, jamais versionné
 donnees-synthetiques/
 
+# Sauvegardes de la pile (pnpm sauvegarder) : données réelles du serveur, jamais versionnées
+sauvegardes/
+
 # Boîtes de la passe en cours du banc de pointe (écrites par le banc, jamais versionnées)
 .pointe/

@@ -150,6 +150,38 @@ L'interface est alors sur `https://<DOMAINE_N8N>`.
 
 Pour vérifier la surcouche en local, sans domaine : `pnpm demonstration:verifier`. Caddy y signe lui-même le certificat de `localhost`, sur les ports 8080 et 8443. Le script remet ensuite la pile de développement.
 
+### Sauvegarde quotidienne
+
+`pnpm sauvegarder` écrit une sauvegarde datée dans `sauvegardes/` (ignoré de git) et n'y garde que les 14 plus récentes (`--garder`). Une sauvegarde contient les deux bases (`n8n.dump`, `relais.dump`), les workflows en JSON (`workflows.json`) et un manifeste : images, empreinte de chaque fichier, nombre de lignes de chaque table. n8n et le service sont arrêtés pendant les vidages, une vingtaine de secondes, pour que les deux bases soient cohérentes entre elles ([ADR 0014](docs/adr/0014-sauvegarde-et-restauration.md)).
+
+Pour la lancer chaque nuit, ajouter au cron de l'utilisateur qui gère la pile (`crontab -e`), avec les chemins du serveur (`command -v pnpm`, `pwd`) :
+
+```sh
+PATH=/usr/local/bin:/usr/bin:/bin
+0 3 * * * cd /srv/relaisMetier && pnpm --silent sauvegarder >> sauvegardes/journal.log 2>&1
+```
+
+Deux précautions, que le script ne prend pas pour vous :
+
+- **Copier les sauvegardes ailleurs** (par exemple `rsync` depuis une autre machine) : sur le serveur seul, elles disparaissent avec lui.
+- **Garder le `.env` à part**, dans un gestionnaire de mots de passe, jamais avec les sauvegardes. Sans sa `N8N_ENCRYPTION_KEY`, les identifiants enregistrés dans n8n sont illisibles.
+
+### Restaurer sur une autre machine
+
+1. Installer les prérequis et cloner le dépôt (voir [Démarrage](#démarrage)), puis y remettre le `.env` du serveur sauvegardé.
+2. Copier le dossier de la sauvegarde sur la machine.
+3. Démarrer la base seule, puis restaurer :
+
+   ```sh
+   docker compose up -d --wait postgres
+   pnpm restaurer chemin/vers/2026-12-07T02-00-00Z --remplacer
+   docker compose up -d --build --wait
+   ```
+
+`pnpm restaurer` vérifie d'abord l'empreinte de chaque fichier. Il remplace ensuite les deux bases, puis vérifie que chaque table a retrouvé son nombre de lignes. Il signale aussi une image différente de celle de la sauvegarde. n8n rouvre alors avec ses workflows, ses identifiants, son historique et le compte propriétaire.
+
+`pnpm sauvegarde:verifier` rejoue cet essai à chaque CI : il sauvegarde la pile en marche et restaure la sauvegarde sur une pile neuve, à côté. Il vérifie que n8n y relit les mêmes workflows et déchiffre tous ses identifiants.
+
 ## Modifier un workflow
 
 Les workflows sont du code : `n8n/workflows/*.json` fait foi.
@@ -173,6 +205,7 @@ Les workflows sont du code : `n8n/workflows/*.json` fait foi.
 | `pnpm build`                  | Bundle du service                                                                                                                                              |
 | `pnpm smoke`                  | Pile Docker, workflows importés et publiés, `GET /sante`, boîtes joignables, relevé idempotent                                                                 |
 | `pnpm demonstration:verifier` | Surcouche de démonstration : HTTPS par Caddy, en-têtes, redirection, n8n et service non exposés                                                                |
+| `pnpm sauvegarde:verifier`    | Sauvegarde de la pile restaurée sur une pile neuve : mêmes tables, mêmes workflows, identifiants déchiffrés                                                    |
 | `pnpm generer:jeu`            | Jeu synthétique reproductible (`--graine`, `--sortie`)                                                                                                         |
 | `pnpm securite`               | Analyse CodeQL `security-and-quality`, la même qu'en CI (2 min, à lancer avant de pousser ; installation : [ADR 0006](docs/adr/0006-analyse-codeql-locale.md)) |
 

@@ -27,7 +27,10 @@
     "evaluer": "pnpm --filter @relaismetier/service evaluer",
     "env:creer": "node scripts/creer-env.mjs",
     "smoke": "node scripts/smoke-test.mjs",
-    "demonstration:verifier": "node scripts/verifier-demonstration.mjs"
+    "demonstration:verifier": "node scripts/verifier-demonstration.mjs",
+    "sauvegarder": "node scripts/sauvegarder.mjs",
+    "restaurer": "node scripts/restaurer.mjs",
+    "sauvegarde:verifier": "node scripts/verifier-sauvegarde.mjs"
   },
   "devDependencies": {
     "@commitlint/cli": "21.2.4",
