@@ -140,6 +140,10 @@ jobs:
       - name: Import des workflows et smoke test
         run: pnpm smoke
 
+      # Surcouche du serveur de démonstration (ADR 0013) : n8n seulement par Caddy, en HTTPS.
+      - name: Frontal HTTPS de démonstration
+        run: pnpm demonstration:verifier --arreter
+
       - name: Journaux de la pile
         if: failure()
         run: docker compose logs --no-color

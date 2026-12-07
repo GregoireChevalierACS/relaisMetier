@@ -26,7 +26,8 @@
     "generer:gabarits": "pnpm --filter @relaismetier/jeu-synthetique gabarits",
     "evaluer": "pnpm --filter @relaismetier/service evaluer",
     "env:creer": "node scripts/creer-env.mjs",
-    "smoke": "node scripts/smoke-test.mjs"
+    "smoke": "node scripts/smoke-test.mjs",
+    "demonstration:verifier": "node scripts/verifier-demonstration.mjs"
   },
   "devDependencies": {
     "@commitlint/cli": "21.2.4",
