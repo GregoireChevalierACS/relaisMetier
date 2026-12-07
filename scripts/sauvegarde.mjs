@@ -4,8 +4,9 @@
 // Une sauvegarde est un dossier daté :
 // - n8n.dump et relais.dump : les deux bases, au format personnalisé de pg_dump ;
 // - workflows.json : les workflows de n8n tels que sa CLI les exporte, lisibles sans PostgreSQL ;
-// - manifeste.json : la date, les images, l'empreinte SHA-256 de chaque fichier, et le nombre de
-//   lignes de chaque table, que la restauration doit retrouver.
+// - manifeste.json : la date, le commit du dépôt, les images, l'empreinte SHA-256 de chaque
+//   fichier, et le nombre de lignes de chaque table, que la restauration doit retrouver. Le commit
+//   permet de revenir au code qui allait avec ces bases (pnpm revenir, ADR 0015).
 // Les identifiants enregistrés dans n8n sont chiffrés par N8N_ENCRYPTION_KEY : sans le .env, ils
 // sont perdus. Le .env se garde à part, jamais avec les sauvegardes.
 
@@ -14,6 +15,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync
 import { join, resolve } from 'node:path';
 
 import { dockerCompose, racine } from './docker-compose.mjs';
+import { commitCourant } from './git.mjs';
 
 export const BASES = ['n8n', 'relais'];
 /** Les conteneurs qui écrivent dans les bases : arrêtés le temps d'une sauvegarde cohérente. */
@@ -128,6 +130,7 @@ export function sauvegarder({ dossier, garder, projet, maintenant = new Date() }
 
   const manifeste = {
     date: maintenant.toISOString(),
+    depot: { commit: commitCourant() },
     images: images(projet),
     fichiers: Object.fromEntries(
       FICHIERS.map((fichier) => [fichier, sha256(readFileSync(join(enCours, fichier)))]),
