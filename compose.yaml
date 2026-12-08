@@ -2,7 +2,7 @@ name: relaismetier
 
 # Configuration commune à n8n et à ses commandes (initialisation, import, export, exécution).
 x-n8n: &n8n
-  image: n8nio/n8n:2.49.3
+  image: n8nio/n8n:3.4.1
   environment: &n8n-environnement
     DB_TYPE: postgresdb
     DB_POSTGRESDB_HOST: postgres
@@ -46,12 +46,14 @@ services:
       retries: 20
     restart: unless-stopped
 
-  # Enregistre l'identifiant du service dans n8n, puis s'arrête.
-  n8n-init:
+  n8n:
     <<: *n8n
-    entrypoint: ['/bin/sh', '/scripts/initialiser.sh']
+    # Démarre n8n, puis (ré)enregistre à chaque démarrage l'identifiant du service et le SMTP des
+    # alertes (docker/n8n/demarrer.sh). tini reste le processus 1, comme dans l'image.
+    entrypoint: ['tini', '--', '/bin/sh', '/scripts/demarrer.sh']
     environment:
       <<: *n8n-environnement
+      # Lus par l'enregistrement seulement : retirés de l'environnement du processus de n8n.
       SECRET_PARTAGE: ${SECRET_PARTAGE:?à définir dans .env (pnpm env:creer)}
       # Serveur qui envoie les alertes : GreenMail par défaut (voir .env.example).
       SMTP_HOTE: ${SMTP_HOTE:-greenmail}
@@ -62,25 +64,25 @@ services:
     volumes:
       - n8n-donnees:/home/node/.n8n
       - ./docker/n8n:/scripts:ro
-    restart: 'no'
-
-  n8n:
-    <<: *n8n
     # Seule interface exposée, et seulement à la machine locale.
     ports:
       - '127.0.0.1:5678:5678'
     depends_on:
       postgres:
         condition: service_healthy
-      n8n-init:
-        condition: service_completed_successfully
       service:
         condition: service_healthy
     healthcheck:
-      test: ['CMD-SHELL', 'wget -q -O /dev/null http://localhost:5678/healthz || exit 1']
+      # En bonne santé une fois les identifiants enregistrés (fichier témoin de demarrer.sh).
+      test:
+        [
+          'CMD-SHELL',
+          'test -f /tmp/identifiants-enregistres && wget -q -O /dev/null http://localhost:5678/healthz || exit 1',
+        ]
       interval: 5s
       timeout: 5s
       retries: 30
+      start_period: 30s
     restart: unless-stopped
 
   # Commandes ponctuelles de la CLI n8n : pnpm n8n:importer, pnpm n8n:exporter, pnpm smoke.
@@ -117,7 +119,7 @@ services:
       FICHIER_DU_CALENDRIER: /config/calendrier.json
       # L'interrupteur de l'envoi automatique des relances : « actif » ou « coupe » (par défaut).
       ENVOI_DES_RELANCES: ${ENVOI_DES_RELANCES:-coupe}
-      # Destinataire des alertes quand un workflow échoue (envoyées par n8n, via le SMTP de n8n-init).
+      # Destinataire des alertes quand un workflow échoue (envoyées par n8n, via le SMTP enregistré à son démarrage).
       ADRESSE_DE_L_ADMINISTRATEUR: ${ADRESSE_DE_L_ADMINISTRATEUR:-admin@atelier-thermique.test}
       EXPEDITEUR_DES_ALERTES: ${EXPEDITEUR_DES_ALERTES:-alertes@atelier-thermique.test}
       BOITE_DEVIS_MOT_DE_PASSE: ${BOITE_DEVIS_MOT_DE_PASSE:?à définir dans .env (pnpm env:creer)}
