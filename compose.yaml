@@ -167,7 +167,7 @@ services:
   # Serveur SMTP et IMAP de test (Mailpit ne fait pas d'IMAP). Les comptes sont créés à la
   # première connexion : l'authentification est désactivée, ce serveur ne sert qu'aux tests.
   greenmail:
-    image: greenmail/standalone:2.1.15
+    image: greenmail/standalone:2.1.16
     environment:
       GREENMAIL_OPTS: >-
         -Dgreenmail.setup.test.smtp -Dgreenmail.setup.test.imap
