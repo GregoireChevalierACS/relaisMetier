@@ -33,13 +33,12 @@ pnpm smoke              # démarre la pile, importe les workflows, exécute « V
 
 ## Ce que contient la pile
 
-| Conteneur   | Rôle                                                                           | Accès depuis la machine  |
-| ----------- | ------------------------------------------------------------------------------ | ------------------------ |
-| `n8n`       | Planifie, déclenche, réessaie, alerte                                          | `127.0.0.1:5678`         |
-| `n8n-init`  | Enregistre l'identifiant du service dans n8n à chaque démarrage, puis s'arrête | —                        |
-| `service`   | Règles métier, accès aux boîtes (`/sante`, `/boites`, `/boites/:id/…`)         | aucun (réseau interne)   |
-| `postgres`  | Une base `n8n`, une base `relais`, chacune avec son rôle                       | aucun                    |
-| `greenmail` | Serveur SMTP et IMAP de test                                                   | `127.0.0.1:3025`, `3143` |
+| Conteneur   | Rôle                                                                                             | Accès depuis la machine  |
+| ----------- | ------------------------------------------------------------------------------------------------ | ------------------------ |
+| `n8n`       | Planifie, déclenche, réessaie, alerte. À chaque démarrage, réenregistre l'identifiant du service | `127.0.0.1:5678`         |
+| `service`   | Règles métier, accès aux boîtes (`/sante`, `/boites`, `/boites/:id/…`)                           | aucun (réseau interne)   |
+| `postgres`  | Une base `n8n`, une base `relais`, chacune avec son rôle                                         | aucun                    |
+| `greenmail` | Serveur SMTP et IMAP de test                                                                     | `127.0.0.1:3025`, `3143` |
 
 Le service n'est joignable que par n8n, et chaque route exige l'en-tête `x-secret-partage` ([ADR 0001](docs/adr/0001-n8n-orchestre-le-service-decide.md)).
 
@@ -263,4 +262,5 @@ docker compose --profile tests up -d postgres-tests
 | `vendor/mailHelper` ou `vendor/FindAndFill` vide                                                  | Le dépôt a été cloné sans `--recurse-submodules` : `git submodule update --init`.                                                                                             |
 | `à définir dans .env` au démarrage de Compose                                                     | `pnpm env:creer`.                                                                                                                                                             |
 | « Relever les boîtes » échoue, journal du service : `Aucun dossier \Sent dans cette boîte`        | La boîte qui relance n'a pas de dossier des envoyés : c'est le cas d'un GreenMail neuf. `pnpm jeu:charger` le crée ; chez un hébergeur réel, vérifier le dossier « Envoyés ». |
-| Le workflow « Vérifier le service » reçoit 401                                                    | `.env` a changé depuis le dernier démarrage : `docker compose up -d` relance `n8n-init`, qui met l'identifiant à jour.                                                        |
+| Le workflow « Vérifier le service » reçoit 401                                                    | `.env` a changé depuis le dernier démarrage : `docker compose up -d` recrée n8n, qui réenregistre l'identifiant à son démarrage.                                              |
+| Compose signale `Found orphan containers ([relaismetier-n8n-init-1])`                             | Le conteneur `n8n-init` n'existe plus depuis n8n 3 ([ADR 0016](docs/adr/0016-n8n-3-et-identifiants-au-demarrage.md)) : `docker compose up -d --remove-orphans`.               |

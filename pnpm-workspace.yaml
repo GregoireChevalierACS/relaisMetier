@@ -13,3 +13,9 @@ minimumReleaseAge: 4320
 # Tout autre script est bloqué.
 onlyBuiltDependencies:
   - esbuild
+
+# Versions imposées à une dépendance indirecte, faute de version corrigée du paquet qui l'exige.
+overrides:
+  # exceljs 4.4.0 (la dernière) exige unzipper ^0.10 : faille de type « Zip Slip » corrigée en 0.12.4
+  # (GHSA-2756-j7rr-9464). exceljs ne s'en sert que pour son lecteur en flux, que nous n'utilisons pas.
+  unzipper: ^0.12.5

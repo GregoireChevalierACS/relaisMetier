@@ -75,7 +75,8 @@ export function mettreAJour({ vers, dossier, garder, copiePropre = true }) {
   const sauvegarde = sauvegarder({ dossier, garder });
   try {
     basculer(cible);
-    compose(['up', '--detach', '--build', '--wait']);
+    // Sans les conteneurs d'un service retiré entre-temps (n8n-init, ADR 0016).
+    compose(['up', '--detach', '--build', '--wait', '--remove-orphans']);
     importerLesWorkflows();
     return { statut: 'mise-a-jour', avant, cible, sauvegarde };
   } catch (erreur) {
