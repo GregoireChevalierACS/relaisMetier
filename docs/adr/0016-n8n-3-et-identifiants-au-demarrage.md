@@ -14,6 +14,7 @@ Faire passer `n8n-init` après n8n ne suffisait pas : `docker compose up --wait`
 ## Décision
 
 - **L'enregistrement se fait dans le conteneur n8n**, par son point d'entrée `docker/n8n/demarrer.sh`. Le script démarre n8n, attend qu'il réponde, puis lance `initialiser.sh`, qui enregistre l'identifiant du service et le SMTP des alertes, comme avant. Le conteneur `n8n-init` disparaît.
+- **L'enregistrement est réessayé**, toutes les 2 secondes, jusqu'à 30 fois. `/healthz` répond dès que le serveur HTTP écoute, parfois avant que n8n ait créé sa clé active : c'est ce qu'a montré la première CI de cette PR, alors que l'essai local avait réussi du premier coup.
 - **n8n n'est en bonne santé qu'une fois l'enregistrement réussi**, grâce à un fichier témoin vérifié par son contrôle de santé. `up --wait`, les scripts et la mise à jour ([ADR 0015](0015-mise-a-jour-et-retour-arriere.md)) attendent donc des identifiants à jour, et un enregistrement raté se voit comme un n8n malade.
 - **Les secrets ne restent pas dans l'environnement de n8n.** `SECRET_PARTAGE` et les variables `SMTP_*` sont retirées avant le lancement de n8n ; seul l'enregistrement, lancé avant, en garde une copie. Il est détaché deux fois, pour être rattaché à `tini` (le processus 1), qui le récupère une fois fini.
 - **La rotation des clés reste active**, comme n8n le prévoit par défaut. Les clés étant en base, la sauvegarde les emporte. L'essai de restauration vérifie toujours que n8n déchiffre ses identifiants sur une pile neuve.
