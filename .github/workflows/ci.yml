@@ -23,13 +23,14 @@ jobs:
     # Base jetable pour les tests du journal PostgreSQL (contrat, migrations).
     services:
       # Serveur IMAP et SMTP de test : accompagnement et relances des devis de bout en bout
-      # (apps/service/src/imap, apps/service/src/smtp).
+      # (apps/service/src/imap, apps/service/src/smtp). Même version et mêmes options que dans
+      # compose.yaml, que Dependabot ne suit pas ici.
       greenmail:
-        image: greenmail/standalone:2.1.15
+        image: greenmail/standalone:2.1.17
         env:
           GREENMAIL_OPTS: >-
             -Dgreenmail.setup.test.smtp -Dgreenmail.setup.test.imap -Dgreenmail.hostname=0.0.0.0
-            -Dgreenmail.auth.disabled
+            -Dgreenmail.auth.disabled -Dgreenmail.setup.starttlsenabled=false
         ports:
           - 3025:3025
           - 3143:3143

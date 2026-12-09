@@ -166,12 +166,15 @@ services:
 
   # Serveur SMTP et IMAP de test (Mailpit ne fait pas d'IMAP). Les comptes sont créés à la
   # première connexion : l'authentification est désactivée, ce serveur ne sert qu'aux tests.
+  # STARTTLS aussi : actif par défaut depuis 2.1.16, avec un certificat autosigné que nos clients
+  # refusent (voir les pièges de ROADMAP.md).
   greenmail:
-    image: greenmail/standalone:2.1.15
+    image: greenmail/standalone:2.1.17
     environment:
       GREENMAIL_OPTS: >-
         -Dgreenmail.setup.test.smtp -Dgreenmail.setup.test.imap
         -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.auth.disabled
+        -Dgreenmail.setup.starttlsenabled=false
     ports:
       - '127.0.0.1:3025:3025'
       - '127.0.0.1:3143:3143'
