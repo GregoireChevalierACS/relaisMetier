@@ -21,7 +21,7 @@
     "@mailhelper/messagerie": "workspace:*",
     "@relaismetier/application": "workspace:*",
     "@relaismetier/domain": "workspace:*",
-    "hono": "4.13.23",
+    "hono": "5.0.2",
     "imapflow": "2.12.2",
     "nodemailer": "10.6.3",
     "pg": "8.23.1",
