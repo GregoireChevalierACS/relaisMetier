@@ -169,7 +169,7 @@ services:
   # STARTTLS aussi : actif par défaut depuis 2.1.16, avec un certificat autosigné que nos clients
   # refusent (voir les pièges de ROADMAP.md).
   greenmail:
-    image: greenmail/standalone:2.1.17
+    image: greenmail/standalone:2.1.18
     environment:
       GREENMAIL_OPTS: >-
         -Dgreenmail.setup.test.smtp -Dgreenmail.setup.test.imap
